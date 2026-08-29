@@ -1,0 +1,22 @@
+# Local dev: MariaDB + phpMyAdmin (mirrors Railway topology)
+services:
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: noticefox
+      MARIADB_USER: noticefox
+      MARIADB_PASSWORD: noticefox
+    ports: ["3306:3306"]
+    volumes: [mariadb_data:/var/lib/mysql]
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+  phpmyadmin:
+    image: phpmyadmin:latest
+    environment:
+      PMA_HOST: mariadb
+      PMA_USER: root
+      PMA_PASSWORD: root
+    ports: ["8080:80"]
+    depends_on: [mariadb]
+volumes:
+  mariadb_data:

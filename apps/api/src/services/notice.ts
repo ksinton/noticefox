@@ -1,0 +1,50 @@
+// The verdict engine: wizard answers -> notice type, service method, deadline.
+// Pure function over the lookup registry — no DB access, fully unit-testable.
+import type { QuoteRequest, QuoteResponse } from "@noticefox/shared";
+import { DISCLAIMER } from "@noticefox/shared";
+import { lookups } from "../lookups/registry.js";
+
+export class QuoteError extends Error {
+  constructor(public code: string, message: string) { super(message); }
+}
+
+export function buildQuote(req: QuoteRequest, today = new Date()): QuoteResponse {
+  const lu = lookups();
+
+  const state = lu.stateByCode.get(req.stateCode);
+  if (!state) throw new QuoteError("unknown_state", `Unknown state code: ${req.stateCode}`);
+
+  const noticeType = lu.noticeTypeBySlug.get(req.noticeTypeSlug);
+  if (!noticeType) throw new QuoteError("unknown_notice_type", `Unknown or inactive notice type: ${req.noticeTypeSlug}`);
+
+  const rule = lu.rule(state.id, noticeType.id);
+  if (!rule) throw new QuoteError("no_rule", `No rule for ${req.noticeTypeSlug} in ${state.code} yet`);
+
+  const method = lu.serviceMethodById.get(rule.service_method_id);
+  if (!method) throw new QuoteError("bad_rule", "Rule points at unknown service method");
+
+  let earliestActionDate: string | null = null;
+  if (rule.min_notice_days > 0) {
+    const d = new Date(today);
+    d.setUTCDate(d.getUTCDate() + rule.min_notice_days);
+    earliestActionDate = d.toISOString().slice(0, 10);
+  }
+
+  const products = ["letter_evidence", "letter_certified"]
+    .map((slug) => lu.productBySlug.get(slug))
+    .filter((p): p is NonNullable<typeof p> => !!p)
+    .map((p) => ({ slug: p.slug, name: p.name, priceCents: p.price_cents }));
+
+  return {
+    noticeType: noticeType.name,
+    state: state.name,
+    serviceMethod: method.name,
+    serviceMethodSlug: method.slug,
+    weCanPerform: method.we_can_perform === 1,
+    minNoticeDays: rule.min_notice_days,
+    earliestActionDate,
+    statuteCite: rule.statute_cite,
+    products,
+    disclaimer: DISCLAIMER,
+  };
+}
