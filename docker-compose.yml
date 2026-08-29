@@ -1,4 +1,8 @@
-# Local dev: MariaDB + phpMyAdmin (mirrors Railway topology)
+# NoticeFox local stack.
+#   docker compose up -d                → MariaDB :3306 + phpMyAdmin :8080 (run apps via `pnpm dev`)
+#   docker compose --profile full up    → EVERYTHING in containers:
+#                                         web :3000 · admin :3100 · api :4000 (migrates on boot)
+# Mirrors the Railway topology; same Dockerfiles Railway builds.
 services:
   mariadb:
     image: mariadb:11
@@ -10,6 +14,12 @@ services:
     ports: ["3306:3306"]
     volumes: [mariadb_data:/var/lib/mysql]
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   phpmyadmin:
     image: phpmyadmin:latest
     environment:
@@ -17,6 +27,47 @@ services:
       PMA_USER: root
       PMA_PASSWORD: root
     ports: ["8080:80"]
-    depends_on: [mariadb]
+    depends_on:
+      mariadb: { condition: service_healthy }
+
+  api:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    # Local override of Railway's preDeployCommand: migrate, then serve.
+    command: sh -c "node packages/db/migrate.mjs && node apps/api/dist/server.js"
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: mysql://noticefox:noticefox@mariadb:3306/noticefox
+      SESSION_SECRET: local-dev-session-secret
+      ADMIN_SESSION_SECRET: local-dev-admin-secret
+      PII_ENC_KEY: local-dev-pii-key-32b
+      APP_ORIGIN: http://localhost:3000
+      ADMIN_ORIGIN: http://localhost:3100
+      API_ORIGIN: http://localhost:4000
+      PORT: "4000"
+    ports: ["4000:4000"]
+    depends_on:
+      mariadb: { condition: service_healthy }
+
+  web:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args: { NEXT_PUBLIC_API_ORIGIN: "http://localhost:4000" }
+    ports: ["3000:80"]
+    depends_on: [api]
+
+  admin:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+      args: { NEXT_PUBLIC_API_ORIGIN: "http://localhost:4000" }
+    ports: ["3100:80"]
+    depends_on: [api]
+
 volumes:
   mariadb_data:
