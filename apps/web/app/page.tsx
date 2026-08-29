@@ -16,7 +16,7 @@ export default function Home() {
       </p>
       <div className="mt-10 flex gap-4">
         <Link
-          href="/wizard/"
+          href="/wizard/invoice/"
           className="rounded-lg bg-fox px-6 py-3 font-semibold text-white hover:bg-fox-dark"
         >
           Start my letter — free preview

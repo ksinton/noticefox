@@ -21,3 +21,16 @@ export async function postQuote(body: QuoteRequest): Promise<QuoteResponse> {
   }
   return r.json();
 }
+
+export async function postPreview(body: import("@noticefox/shared").PreviewRequest): Promise<Blob> {
+  const r = await fetch(`${API}/v1/previews`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const p = await r.json().catch(() => null);
+    throw new Error(p?.detail ?? `preview failed: ${r.status}`);
+  }
+  return r.blob();
+}

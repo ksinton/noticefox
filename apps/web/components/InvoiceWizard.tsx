@@ -1,0 +1,386 @@
+"use client";
+// The unpaid-invoice flow. Entered from /wizard/invoice/ (no "situation"
+// question — the landing page already answered it). Browser Back = previous
+// step via history.pushState/popstate.
+import { useEffect, useCallback } from "react";
+import Link from "next/link";
+import { US_STATES, centsToUsd } from "@noticefox/shared";
+import type { EscalationIntent } from "@noticefox/shared";
+import { postQuote, postPreview } from "@/lib/api";
+import {
+  useWizard, amountToCents, partyComplete,
+  INVOICE_STEPS, FULL_SEQUENCE, type PartyDraft,
+} from "@/lib/store";
+
+const STEP_LABELS: Record<string, string> = {
+  state: "State", amount: "Amount", timeline: "Timeline",
+  escalation: "Next steps", confirm: "Confirm",
+};
+
+export default function InvoiceWizard() {
+  const w = useWizard();
+  const step = FULL_SEQUENCE[w.idx]!;
+
+  // ----- history integration: Back button = previous step -----
+  useEffect(() => {
+    // Establish or restore step from history state. Next may fully reload the
+    // document on Back for entries it didn't create; the store persists in
+    // sessionStorage, and the step index rides in history.state.
+    const h = history.state?.nfIdx;
+    if (typeof h === "number") {
+      useWizard.getState().goto(h);
+    } else {
+      history.replaceState({ ...(history.state ?? {}), nfIdx: useWizard.getState().idx }, "");
+    }
+    const onPop = (e: PopStateEvent) => {
+      const idx = e.state?.nfIdx;
+      if (typeof idx === "number") w.goto(idx);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const advance = useCallback((toIdx: number) => {
+    history.pushState({ ...(history.state ?? {}), nfIdx: toIdx }, "");
+    useWizard.getState().goto(toIdx);
+  }, []);
+  const next = () => advance(w.idx + 1);
+  const back = () => history.back();
+
+  async function getVerdict() {
+    const amountCents = amountToCents(w.amountDollars);
+    w.set({ loading: true, quoteError: null });
+    try {
+      const quote = await postQuote({
+        stateCode: w.stateCode,
+        noticeTypeSlug: w.noticeTypeSlug,
+        ...(amountCents ? { amountCents } : {}),
+        ...(w.dueDate ? { dueDate: w.dueDate } : {}),
+        firstParty: true,
+      });
+      w.set({ quote, loading: false });
+      advance(FULL_SEQUENCE.indexOf("verdict"));
+    } catch (e) {
+      w.set({ quoteError: (e as Error).message, loading: false });
+    }
+  }
+
+  async function getPreview() {
+    const amountCents = amountToCents(w.amountDollars);
+    if (!amountCents) return;
+    w.set({ loading: true, quoteError: null });
+    try {
+      const blob = await postPreview({
+        noticeTypeSlug: w.noticeTypeSlug,
+        stateCode: w.stateCode,
+        amountCents,
+        description: w.description,
+        dueDate: w.dueDate,
+        ...(w.invoiceRef ? { invoiceRef: w.invoiceRef } : {}),
+        sender: toParty(w.sender),
+        recipient: toParty(w.recipient),
+        escalation: { intent: w.escalationIntent, attested: w.escalationAttested },
+        firstParty: true,
+      });
+      if (w.previewUrl) URL.revokeObjectURL(w.previewUrl);
+      w.set({ previewUrl: URL.createObjectURL(blob), loading: false });
+      advance(FULL_SEQUENCE.indexOf("preview"));
+    } catch (e) {
+      w.set({ quoteError: (e as Error).message, loading: false });
+    }
+  }
+
+  const questionIdx = INVOICE_STEPS.indexOf(step as (typeof INVOICE_STEPS)[number]);
+
+  return (
+    <main className="mx-auto max-w-2xl px-6 py-14">
+      <p className="text-sm font-bold uppercase tracking-widest text-fox">NoticeFox</p>
+      <h1 className="mt-2 text-3xl font-extrabold">Let’s get you paid.</h1>
+
+      {questionIdx >= 0 && (
+        <ol className="mt-6 flex gap-2">
+          {INVOICE_STEPS.map((s, i) => (
+            <li key={s} className={`flex-1 rounded-full py-1 text-center text-xs font-semibold ${
+              i < questionIdx ? "bg-fox text-white"
+              : i === questionIdx ? "bg-fox-light text-fox-dark"
+              : "bg-slate-200 text-slate-500"}`}>
+              {STEP_LABELS[s]}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <div className="mt-8 rounded-xl border border-slate-200 bg-white p-8">
+        {step === "state" && <StepState next={next} />}
+        {step === "amount" && <StepAmount next={next} back={back} />}
+        {step === "timeline" && <StepTimeline next={next} back={back} />}
+        {step === "escalation" && <StepEscalation next={next} back={back} />}
+        {step === "confirm" && <StepConfirm onSubmit={getVerdict} back={back} />}
+        {step === "verdict" && <Verdict next={next} back={back} />}
+        {step === "recipient" && <StepParty kind="recipient" next={next} back={back} />}
+        {step === "sender" && <StepParty kind="sender" next={getPreview} back={back} />}
+        {step === "preview" && <Preview back={back} />}
+      </div>
+
+      {questionIdx >= 0 && (
+        <p className="mt-4 text-xs text-slate-400">
+          Not an unpaid invoice?{" "}
+          <Link href="/wizard/landlord/" className="underline hover:text-fox">
+            Switch to a landlord notice
+          </Link>
+        </p>
+      )}
+      <p className="mt-6 text-xs text-slate-400">
+        NoticeFox is not a law firm and does not provide legal advice.
+      </p>
+    </main>
+  );
+}
+
+function toParty(p: PartyDraft) {
+  return {
+    name: p.name.trim(), addrLine1: p.addrLine1.trim(),
+    ...(p.addrLine2.trim() ? { addrLine2: p.addrLine2.trim() } : {}),
+    city: p.city.trim(), stateCode: p.stateCode, zip: p.zip.trim(),
+  };
+}
+
+function NavButtons({ canNext, onNext, onBack, nextLabel = "Continue" }: {
+  canNext: boolean; onNext: () => void; onBack?: () => void; nextLabel?: string;
+}) {
+  const loading = useWizard((s) => s.loading);
+  return (
+    <div className="mt-8 flex justify-between">
+      {onBack ? (
+        <button onClick={onBack} className="rounded-lg border border-slate-300 px-5 py-2.5 font-semibold hover:border-fox">
+          Back
+        </button>
+      ) : <span />}
+      <button onClick={onNext} disabled={!canNext || loading}
+        className="rounded-lg bg-fox px-6 py-2.5 font-semibold text-white enabled:hover:bg-fox-dark disabled:opacity-40">
+        {loading ? "Working…" : nextLabel}
+      </button>
+    </div>
+  );
+}
+
+function StepState({ next }: { next: () => void }) {
+  const w = useWizard();
+  return (
+    <div>
+      <h2 className="text-xl font-bold">Where does the other party live or do business?</h2>
+      <p className="mt-1 text-sm text-slate-500">Their state decides the rules your letter must follow.</p>
+      <select value={w.stateCode} onChange={(e) => w.set({ stateCode: e.target.value })}
+        className="mt-5 w-full rounded-lg border border-slate-300 p-3">
+        <option value="">Select a state…</option>
+        {US_STATES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+      </select>
+      <NavButtons canNext={!!w.stateCode} onNext={next} />
+    </div>
+  );
+}
+
+function StepAmount({ next, back }: { next: () => void; back: () => void }) {
+  const w = useWizard();
+  const cents = amountToCents(w.amountDollars);
+  return (
+    <div>
+      <h2 className="text-xl font-bold">How much are you owed?</h2>
+      <div className="mt-5 flex items-center gap-2">
+        <span className="text-2xl font-bold text-slate-400">$</span>
+        <input inputMode="decimal" placeholder="3,200.00" value={w.amountDollars}
+          onChange={(e) => w.set({ amountDollars: e.target.value })}
+          className="w-full rounded-lg border border-slate-300 p-3 text-lg" />
+      </div>
+      <label className="mt-5 block text-sm font-semibold">What was it for?</label>
+      <input placeholder="Website design work, March invoice" value={w.description}
+        onChange={(e) => w.set({ description: e.target.value })}
+        className="mt-2 w-full rounded-lg border border-slate-300 p-3" />
+      {w.amountDollars && cents === null && <p className="mt-2 text-sm text-red-600">Enter a valid dollar amount.</p>}
+      <NavButtons canNext={cents !== null && w.description.trim().length > 2} onNext={next} onBack={back} />
+    </div>
+  );
+}
+
+function StepTimeline({ next, back }: { next: () => void; back: () => void }) {
+  const w = useWizard();
+  return (
+    <div>
+      <h2 className="text-xl font-bold">When was payment due?</h2>
+      <input type="date" value={w.dueDate} onChange={(e) => w.set({ dueDate: e.target.value })}
+        className="mt-5 w-full rounded-lg border border-slate-300 p-3" />
+      <label className="mt-5 block text-sm font-semibold">
+        Invoice or reference number <span className="font-normal text-slate-400">(optional)</span>
+      </label>
+      <input placeholder="INV-0042" value={w.invoiceRef} onChange={(e) => w.set({ invoiceRef: e.target.value })}
+        className="mt-2 w-full rounded-lg border border-slate-300 p-3" />
+      <NavButtons canNext={!!w.dueDate} onNext={next} onBack={back} />
+    </div>
+  );
+}
+
+function StepEscalation({ next, back }: { next: () => void; back: () => void }) {
+  const w = useWizard();
+  const options: Array<{ value: EscalationIntent; title: string; sub: string }> = [
+    { value: "none", title: "Just the demand for now", sub: "A firm letter with no escalation language" },
+    { value: "small_claims", title: "Mention small claims court", sub: "You intend to file if they don’t pay" },
+    { value: "collection_referral", title: "Mention a collection agency", sub: "You intend to refer the account to a licensed agency" },
+    { value: "both", title: "Mention both", sub: "Small claims and collection referral" },
+  ];
+  const needsAttest = w.escalationIntent !== "none";
+  return (
+    <div>
+      <h2 className="text-xl font-bold">If they still don’t pay — what happens next?</h2>
+      <p className="mt-1 text-sm text-slate-500">
+        Your letter may only state consequences you genuinely intend. That keeps it legal — and more credible.
+      </p>
+      <div className="mt-5 space-y-3">
+        {options.map((o) => (
+          <button key={o.value}
+            onClick={() => w.set({ escalationIntent: o.value, escalationAttested: false })}
+            className={`w-full rounded-lg border p-4 text-left ${
+              w.escalationIntent === o.value ? "border-fox bg-fox/5" : "border-slate-200 hover:border-fox-light"}`}>
+            <p className="font-semibold">{o.title}</p>
+            <p className="text-sm text-slate-500">{o.sub}</p>
+          </button>
+        ))}
+      </div>
+      {needsAttest && (
+        <label className="mt-5 flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
+          <input type="checkbox" checked={w.escalationAttested}
+            onChange={(e) => w.set({ escalationAttested: e.target.checked })}
+            className="mt-1 h-5 w-5 accent-fox" />
+          <span className="text-sm">
+            I genuinely intend to take this step if the debt isn’t paid. I understand the letter
+            will say I <i>intend</i> to pursue it — never that credit reporting is guaranteed.
+          </span>
+        </label>
+      )}
+      <NavButtons canNext={!needsAttest || w.escalationAttested} onNext={next} onBack={back} />
+    </div>
+  );
+}
+
+function StepConfirm({ onSubmit, back }: { onSubmit: () => void; back: () => void }) {
+  const w = useWizard();
+  return (
+    <div>
+      <h2 className="text-xl font-bold">One legal requirement</h2>
+      <p className="mt-2 text-sm text-slate-600">
+        NoticeFox can only send notices about debts owed <b>directly to you or your business</b>.
+        Collecting for someone else is regulated debt collection, which we don’t do.
+      </p>
+      <label className="mt-5 flex items-start gap-3 rounded-lg border border-slate-200 p-4">
+        <input type="checkbox" checked={w.firstPartyAttested}
+          onChange={(e) => w.set({ firstPartyAttested: e.target.checked })}
+          className="mt-1 h-5 w-5 accent-fox" />
+        <span className="text-sm">This money is owed directly to me or my own business.</span>
+      </label>
+      {w.quoteError && <p className="mt-3 text-sm text-red-600">{w.quoteError}</p>}
+      <NavButtons canNext={w.firstPartyAttested} onNext={onSubmit} onBack={back} nextLabel="Get my verdict — free" />
+    </div>
+  );
+}
+
+function Verdict({ next, back }: { next: () => void; back: () => void }) {
+  const w = useWizard();
+  const q = w.quote;
+  if (!q) return null;
+  return (
+    <div>
+      <p className="text-sm font-bold uppercase tracking-widest text-fox">Your verdict</p>
+      <h2 className="mt-2 text-2xl font-extrabold">{q.noticeType}</h2>
+      <div className="mt-5 space-y-3 text-sm">
+        <Row label="State rules applied" value={q.state} />
+        <Row label="Valid delivery method" value={q.serviceMethod} />
+        {q.statuteCite && <Row label="Governing statute" value={q.statuteCite} />}
+      </div>
+      <div className="mt-6 rounded-lg bg-fox-dark p-5 text-white">
+        {q.products.map((p, i) => (
+          <div key={p.slug} className={`flex items-center justify-between ${i > 0 ? "mt-3 border-t border-white/10 pt-3" : ""}`}>
+            <div>
+              <p className="font-semibold">{p.name}</p>
+              {p.slug === "letter_evidence" && (
+                <p className="text-xs text-fox-light">Letter + USPS tracking + affidavit of mailing — what you hand a judge</p>
+              )}
+            </div>
+            <p className="text-lg font-extrabold">{centsToUsd(p.priceCents)}</p>
+          </div>
+        ))}
+      </div>
+      <NavButtons canNext onNext={next} onBack={back} nextLabel="Preview my letter — free" />
+      <p className="mt-4 text-xs text-slate-400">{q.disclaimer}</p>
+    </div>
+  );
+}
+
+function StepParty({ kind, next, back }: { kind: "recipient" | "sender"; next: () => void; back: () => void }) {
+  const w = useWizard();
+  const p = kind === "recipient" ? w.recipient : w.sender;
+  const set = kind === "recipient" ? w.setRecipient : w.setSender;
+  const title = kind === "recipient" ? "Who owes you?" : "Your details (the sender)";
+  return (
+    <div>
+      <h2 className="text-xl font-bold">{title}</h2>
+      <div className="mt-5 space-y-3">
+        <input placeholder={kind === "recipient" ? "Their name or business name" : "Your full name or business name"}
+          value={p.name} onChange={(e) => set({ name: e.target.value })}
+          className="w-full rounded-lg border border-slate-300 p-3" />
+        <input placeholder="Street address" value={p.addrLine1}
+          onChange={(e) => set({ addrLine1: e.target.value })}
+          className="w-full rounded-lg border border-slate-300 p-3" />
+        <input placeholder="Apt, suite, unit (optional)" value={p.addrLine2}
+          onChange={(e) => set({ addrLine2: e.target.value })}
+          className="w-full rounded-lg border border-slate-300 p-3" />
+        <div className="flex gap-3">
+          <input placeholder="City" value={p.city} onChange={(e) => set({ city: e.target.value })}
+            className="w-1/2 rounded-lg border border-slate-300 p-3" />
+          <select value={p.stateCode} onChange={(e) => set({ stateCode: e.target.value })}
+            className="w-1/4 rounded-lg border border-slate-300 p-3">
+            <option value="">State</option>
+            {US_STATES.map((s) => <option key={s.code} value={s.code}>{s.code}</option>)}
+          </select>
+          <input placeholder="ZIP" value={p.zip} onChange={(e) => set({ zip: e.target.value })}
+            className="w-1/4 rounded-lg border border-slate-300 p-3" />
+        </div>
+      </div>
+      {w.quoteError && <p className="mt-3 text-sm text-red-600">{w.quoteError}</p>}
+      <NavButtons canNext={partyComplete(p)} onNext={next} onBack={back}
+        nextLabel={kind === "sender" ? "Render my preview" : "Continue"} />
+    </div>
+  );
+}
+
+function Preview({ back }: { back: () => void }) {
+  const w = useWizard();
+  return (
+    <div>
+      <p className="text-sm font-bold uppercase tracking-widest text-fox">Preview</p>
+      <h2 className="mt-2 text-2xl font-extrabold">Here’s your letter.</h2>
+      <p className="mt-1 text-sm text-slate-500">
+        Watermarked until it’s sent. The mailed version is printed clean on white paper.
+      </p>
+      {w.previewUrl && (
+        <iframe src={w.previewUrl} title="Letter preview"
+          className="mt-5 h-[560px] w-full rounded-lg border border-slate-200" />
+      )}
+      <button disabled title="Checkout arrives in the next build"
+        className="mt-6 w-full rounded-lg bg-fox py-3 font-semibold text-white opacity-50">
+        Send it certified — $19.99 (next build)
+      </button>
+      <button onClick={back} className="mt-3 w-full rounded-lg border border-slate-300 py-2.5 font-semibold hover:border-fox">
+        Edit my answers
+      </button>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-6 border-b border-slate-100 pb-2">
+      <span className="text-slate-500">{label}</span>
+      <span className="text-right font-semibold">{value}</span>
+    </div>
+  );
+}
