@@ -11,7 +11,7 @@ services:
       MARIADB_DATABASE: noticefox
       MARIADB_USER: noticefox
       MARIADB_PASSWORD: noticefox
-    ports: ["3306:3306"]
+    ports: ["${MARIADB_HOST_PORT:-3306}:3306"]
     volumes: [mariadb_data:/var/lib/mysql]
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     healthcheck:
@@ -26,7 +26,7 @@ services:
       PMA_HOST: mariadb
       PMA_USER: root
       PMA_PASSWORD: root
-    ports: ["8080:80"]
+    ports: ["${PHPMYADMIN_HOST_PORT:-8080}:80"]
     depends_on:
       mariadb: { condition: service_healthy }
 
