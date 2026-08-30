@@ -48,7 +48,7 @@ export default function InvoiceWizard() {
   const next = () => advance(w.idx + 1);
   const back = () => history.back();
 
-  async function getVerdict() {
+  async function loadLetterPlan() {
     const amountCents = amountToCents(w.amountDollars);
     w.set({ loading: true, quoteError: null });
     try {
@@ -60,7 +60,7 @@ export default function InvoiceWizard() {
         firstParty: true,
       });
       w.set({ quote, loading: false });
-      advance(FULL_SEQUENCE.indexOf("verdict"));
+      advance(FULL_SEQUENCE.indexOf("plan"));
     } catch (e) {
       w.set({ quoteError: (e as Error).message, loading: false });
     }
@@ -91,8 +91,17 @@ export default function InvoiceWizard() {
     }
   }
 
+  // Landing on the letter-plan screen without a quote (deep link, back-nav,
+  // reload): fetch it automatically — no button, it just loads.
+  useEffect(() => {
+    if (step === "plan" && !w.quote && !w.loading && w.stateCode && w.firstPartyAttested) {
+      void loadLetterPlan();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
   const questionIdx = INVOICE_STEPS.indexOf(step as (typeof INVOICE_STEPS)[number]);
-  // On post-question screens (verdict, addresses, preview) every question chip
+  // On post-question screens (letter plan, addresses, preview) every question chip
   // is "completed" and clickable, so users can hop back to any answer.
   const completedThrough = questionIdx >= 0 ? questionIdx : INVOICE_STEPS.length;
 
@@ -128,8 +137,8 @@ export default function InvoiceWizard() {
         {step === "amount" && <StepAmount next={next} back={back} />}
         {step === "timeline" && <StepTimeline next={next} back={back} />}
         {step === "escalation" && <StepEscalation next={next} back={back} />}
-        {step === "confirm" && <StepConfirm onSubmit={getVerdict} back={back} />}
-        {step === "verdict" && <Verdict next={next} back={back} />}
+        {step === "confirm" && <StepConfirm onSubmit={loadLetterPlan} back={back} />}
+        {step === "plan" && <LetterPlan next={next} back={back} />}
         {step === "recipient" && <StepParty kind="recipient" next={next} back={back} />}
         {step === "sender" && <StepParty kind="sender" next={getPreview} back={back} />}
         {step === "preview" && <Preview back={back} />}
@@ -181,6 +190,20 @@ function StepState({ next }: { next: () => void }) {
   const w = useWizard();
   return (
     <div>
+      <div className="mb-6 rounded-lg bg-fox/5 border border-fox/20 p-4">
+        <p className="text-sm font-semibold text-fox-dark">Here’s what we’re about to do:</p>
+        <p className="mt-1 text-sm text-slate-700">
+          We’ll prepare and mail an <b>official certified letter</b> for you that:
+        </p>
+        <ul className="mt-2 space-y-1 text-sm text-slate-700">
+          <li>✓ <b>Counts as legal proof</b> it was sent and delivered</li>
+          <li>✓ Shows them you’re <b>taking this seriously</b></li>
+          <li>✓ Spells out <b>what happens next</b> if they still don’t pay</li>
+        </ul>
+        <p className="mt-2 text-xs text-slate-500">
+          A few quick questions — you’ll see your letter free before paying anything.
+        </p>
+      </div>
       <h2 className="text-xl font-bold">Where does the other party live or do business?</h2>
       <p className="mt-1 text-sm text-slate-500">Their state decides the rules your letter must follow.</p>
       <select value={w.stateCode} onChange={(e) => w.set({ stateCode: e.target.value })}
@@ -290,24 +313,39 @@ function StepConfirm({ onSubmit, back }: { onSubmit: () => void; back: () => voi
         <span className="text-sm">This money is owed directly to me or my own business.</span>
       </label>
       {w.quoteError && <p className="mt-3 text-sm text-red-600">{w.quoteError}</p>}
-      <NavButtons canNext={w.firstPartyAttested} onNext={onSubmit} onBack={back} nextLabel="Get my verdict — free" />
+      <NavButtons canNext={w.firstPartyAttested} onNext={onSubmit} onBack={back} nextLabel="Continue" />
     </div>
   );
 }
 
-function Verdict({ next, back }: { next: () => void; back: () => void }) {
+function LetterPlan({ next, back }: { next: () => void; back: () => void }) {
   const w = useWizard();
   const q = w.quote;
-  if (!q) return null;
+  if (!q) {
+    return (
+      <div className="py-10 text-center text-slate-500">
+        {w.quoteError ? (
+          <>
+            <p className="text-red-600">{w.quoteError}</p>
+            <button onClick={back} className="mt-4 rounded-lg border border-slate-300 px-5 py-2.5 font-semibold hover:border-fox">Back</button>
+          </>
+        ) : "Putting your letter together…"}
+      </div>
+    );
+  }
   return (
     <div>
-      <p className="text-sm font-bold uppercase tracking-widest text-fox">Your verdict</p>
-      <h2 className="mt-2 text-2xl font-extrabold">{q.noticeType}</h2>
+      <p className="text-sm font-bold uppercase tracking-widest text-fox">Your letter</p>
+      <h2 className="mt-2 text-2xl font-extrabold">Here’s what we’ll send.</h2>
       <div className="mt-5 space-y-3 text-sm">
-        <Row label="State rules applied" value={q.state} />
-        <Row label="Valid delivery method" value={q.serviceMethod} />
+        <Row label="Letter type" value={q.noticeType} />
+        <Row label="Written for" value={`${q.state} rules`} />
+        <Row label="How it’s delivered" value={q.serviceMethod} />
         {q.statuteCite && <Row label="Governing statute" value={q.statuteCite} />}
       </div>
+      <p className="mt-3 text-xs text-slate-500">
+        Certified delivery means the postal record itself is proof they received it.
+      </p>
       <div className="mt-6 rounded-lg bg-fox-dark p-5 text-white">
         {q.products.map((p, i) => (
           <div key={p.slug} className={`flex items-center justify-between ${i > 0 ? "mt-3 border-t border-white/10 pt-3" : ""}`}>

@@ -8,11 +8,11 @@ import type { QuoteResponse, EscalationIntent, Party } from "@noticefox/shared";
 
 export type StepId =
   | "state" | "amount" | "timeline" | "escalation" | "confirm"
-  | "verdict" | "recipient" | "sender" | "preview";
+  | "plan" | "recipient" | "sender" | "preview";
 
-/** Question steps shown in the progress bar (verdict/preview render full-panel). */
+/** Question steps shown in the progress bar (plan/preview render full-panel). */
 export const INVOICE_STEPS: StepId[] = ["state", "amount", "timeline", "escalation", "confirm"];
-export const FULL_SEQUENCE: StepId[] = [...INVOICE_STEPS, "verdict", "recipient", "sender", "preview"];
+export const FULL_SEQUENCE: StepId[] = [...INVOICE_STEPS, "plan", "recipient", "sender", "preview"];
 
 export interface PartyDraft {
   name: string; addrLine1: string; addrLine2: string;
