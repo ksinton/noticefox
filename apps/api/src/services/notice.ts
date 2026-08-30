@@ -48,6 +48,9 @@ export function buildQuote(req: QuoteRequest, today = new Date()): QuoteResponse
     weSend: rule.we_send === 1,
     leaseCanModify: rule.lease_can_modify === 1,
     excludesWeekendsHolidays: rule.excludes_weekends_holidays === 1,
+    cureRight: rule.cure_right === 1,
+    mailBufferDays: rule.mail_buffer_days,
+    reviewed: rule.reviewed === 1,
     products,
     disclaimer: DISCLAIMER,
   };

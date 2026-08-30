@@ -1,12 +1,28 @@
-// Pay-or-quit / rent-demand notices for the 5 launch states.
-// Statutory instruments: content per state is NOT interchangeable.
-//  TX  Tex. Prop. Code § 24.005      3 days (lease may modify) — we send
-//  FL  Fla. Stat. § 83.56(3)         3 days excl. wknd/holidays, statutory form — we send
-//  CA  CCP §§ 1161(2),1161.1,1162    3 court days, strict content — PREPARE-ONLY
-//  NY  RPAPL §§ 711(2),735           14 days — PREPARE-ONLY
-//  IL  735 ILCS 5/9-209, 5/9-211     5 days, certified w/ return receipt OK — we send
+// Pay-or-quit / rent-demand notices — RULE-DRIVEN for all 51 jurisdictions.
+// The DB rules table (lu_notice_rules) is the single source of truth for
+// days, counting mode, mail validity, buffers, and cure rights; this module
+// renders the document. Launch-5 states (TX FL CA NY IL) have custom
+// researched bodies; all other states use the generic body until their
+// attorney-reviewed custom text lands.
 import type { PayOrQuitRequest, Party } from "@noticefox/shared";
 import { centsToUsd, noticeDeadline, withMailBuffer } from "@noticefox/shared";
+
+/** Rule config passed in from the lookup registry (DB is the truth). */
+export interface NoticeRuleCfg {
+  days: number;
+  excludesWeekendsHolidays: boolean;
+  leaseCanModify: boolean;
+  weSend: boolean;
+  mailBufferDays: number;
+  cureRight: boolean;
+  reviewed: boolean;
+  displayName: string;
+  statute: string;
+}
+
+export class LandlordTemplateError extends Error {
+  constructor(public code: string, message: string) { super(message); }
+}
 
 function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -25,52 +41,28 @@ function longDate(isoStr: string): string {
   });
 }
 
-export interface StateNoticeConfig {
-  days: number;
-  excludesWeekendsHolidays: boolean;
-  leaseCanModify: boolean;
-  weSend: boolean;
-  mailBufferDays: number;     // added before counting when served by mail
-  displayName: string;
-  statute: string;
+export function effectiveDays(rule: NoticeRuleCfg, leaseDays?: number): number {
+  return rule.leaseCanModify && leaseDays ? leaseDays : rule.days;
 }
 
-export const PAYQUIT_CONFIG: Record<string, StateNoticeConfig> = {
-  TX: { days: 3,  excludesWeekendsHolidays: false, leaseCanModify: true,  weSend: true,  mailBufferDays: 0,
-        displayName: "3-Day Notice to Vacate (Pay or Vacate)", statute: "Tex. Prop. Code § 24.005" },
-  FL: { days: 3,  excludesWeekendsHolidays: true,  leaseCanModify: false, weSend: true,  mailBufferDays: 5,
-        displayName: "3-Day Notice — Demand for Payment or Possession", statute: "Fla. Stat. § 83.56(3)" },
-  CA: { days: 3,  excludesWeekendsHolidays: true,  leaseCanModify: false, weSend: false, mailBufferDays: 0,
-        displayName: "3-Day Notice to Pay Rent or Quit", statute: "Cal. Civ. Proc. Code §§ 1161(2), 1161.1, 1162" },
-  NY: { days: 14, excludesWeekendsHolidays: false, leaseCanModify: false, weSend: false, mailBufferDays: 0,
-        displayName: "14-Day Rent Demand", statute: "N.Y. RPAPL §§ 711(2), 735" },
-  IL: { days: 5,  excludesWeekendsHolidays: false, leaseCanModify: false, weSend: true,  mailBufferDays: 0,
-        displayName: "5-Day Notice — Demand for Rent", statute: "735 ILCS 5/9-209; 5/9-211" },
-};
-
-export class LandlordTemplateError extends Error {
-  constructor(public code: string, message: string) { super(message); }
+/** Pay-by deadline for a notice served (or mailed) on servedISO. */
+export function payOrQuitDeadline(rule: NoticeRuleCfg, servedISO: string, leaseDays?: number): string {
+  const days = effectiveDays(rule, leaseDays);
+  if (days <= 0) return servedISO; // no-notice states: courtesy demand, no statutory clock
+  const start = rule.mailBufferDays ? withMailBuffer(servedISO, rule.mailBufferDays) : servedISO;
+  return noticeDeadline(start, days, rule.excludesWeekendsHolidays);
 }
 
-/** Compute the pay-by deadline for a notice served (or mailed) on servedISO. */
-export function payOrQuitDeadline(stateCode: string, servedISO: string, leaseDays?: number): string {
-  const cfg = PAYQUIT_CONFIG[stateCode];
-  if (!cfg) throw new LandlordTemplateError("unsupported_state", `No pay-or-quit support for ${stateCode} yet`);
-  const days = cfg.leaseCanModify && leaseDays ? leaseDays : cfg.days;
-  const start = cfg.mailBufferDays ? withMailBuffer(servedISO, cfg.mailBufferDays) : servedISO;
-  return noticeDeadline(start, days, cfg.excludesWeekendsHolidays);
-}
+const CUSTOM_BODY_STATES = new Set(["TX", "FL", "CA", "NY", "IL"]);
 
-/** Per-state body paragraphs. FL is near-verbatim statutory form. */
-function body(req: PayOrQuitRequest, cfg: StateNoticeConfig, deadline: string): string {
+function customBody(req: PayOrQuitRequest, rule: NoticeRuleCfg, deadline: string): string {
   const amount = centsToUsd(req.rentAmountCents);
   const prop = addr(req.propertyAddress);
-  const days = cfg.leaseCanModify && req.leaseNoticeDays ? req.leaseNoticeDays : cfg.days;
+  const days = effectiveDays(rule, req.leaseNoticeDays);
 
   switch (req.stateCode) {
     case "FL": {
       const county = req.propertyCounty ? `, ${esc(req.propertyCounty)} County` : "";
-      // Substantially the § 83.56(3) statutory form:
       return `<p>You are hereby notified that you are indebted to me in the sum of
 <b>${amount}</b> for the rent and use of the premises located at
 <b>${esc(prop)}</b>${county}, Florida, now occupied by you, and that I demand payment
@@ -90,7 +82,7 @@ you under Chapter 24 of the Texas Property Code.</p>`;
       return `<p>You are hereby notified that there is now due and owing to the
 undersigned landlord the sum of <b>${amount}</b> as rent for
 <b>${esc(req.rentPeriod)}</b> for the premises located at <b>${esc(prop)}</b>.
-You are further notified that payment of said sum ${"must"} be made on or before
+You are further notified that payment of said sum must be made on or before
 <b>${longDate(deadline)}</b> (five days after service of this notice), and that
 unless payment is made within that time, your lease will be terminated and an
 eviction action may be commenced under 735 ILCS 5/9-209.</p>
@@ -127,26 +119,70 @@ landlord. Upon your failure to pay or surrender possession, the landlord will
 commence a summary proceeding under RPAPL § 711(2) to recover possession of the
 premises.</p>`;
     default:
-      throw new LandlordTemplateError("unsupported_state", `No pay-or-quit template for ${req.stateCode} yet`);
+      throw new LandlordTemplateError("no_custom_body", req.stateCode);
   }
+}
+
+/** Generic body for states without custom text yet (all flagged for review). */
+function genericBody(req: PayOrQuitRequest, rule: NoticeRuleCfg, deadline: string): string {
+  const amount = centsToUsd(req.rentAmountCents);
+  const prop = addr(req.propertyAddress);
+  const days = effectiveDays(rule, req.leaseNoticeDays);
+  const counting = rule.excludesWeekendsHolidays ? " (excluding weekends and holidays)" : "";
+
+  if (days <= 0) {
+    // No-notice states (MO, NJ, WV): courtesy demand.
+    return `<p>You are hereby notified that rent in the amount of <b>${amount}</b>
+for <b>${esc(req.rentPeriod)}</b> is due and unpaid for the premises located at
+<b>${esc(prop)}</b>. Demand is hereby made for immediate payment in full.</p>
+<p>Please be advised that under the law of this state, the landlord may commence
+eviction proceedings for nonpayment of rent without further notice. Prompt
+payment may avoid legal action.</p>`;
+  }
+  if (!rule.cureRight) {
+    return `<p>You are hereby notified that rent in the amount of <b>${amount}</b>
+for <b>${esc(req.rentPeriod)}</b> is due and unpaid for the premises located at
+<b>${esc(prop)}</b>.</p>
+<p>You are required to quit and deliver up possession of the premises within
+<b>${days} days${counting}</b> after service of this notice, on or before
+<b>${longDate(deadline)}</b>. If you fail to do so, legal proceedings may be
+instituted to recover possession of the premises. Contact the landlord promptly
+regarding payment; resolution of the delinquency may avoid further action.</p>`;
+  }
+  return `<p>You are hereby notified that rent in the amount of <b>${amount}</b>
+for <b>${esc(req.rentPeriod)}</b> is due and unpaid for the premises located at
+<b>${esc(prop)}</b>, now occupied by you.</p>
+<p>You are required to pay the rent in full within <b>${days} days${counting}</b>
+after service of this notice — on or before <b>${longDate(deadline)}</b> — or to
+quit and deliver up possession of the premises. If you fail to pay or deliver
+possession by that date, legal proceedings may be instituted against you to
+recover possession of the premises as permitted by law.</p>`;
 }
 
 export interface LandlordRenderOptions { watermark?: boolean; todayISO?: string; }
 
-export function renderPayOrQuitHtml(req: PayOrQuitRequest, opts: LandlordRenderOptions = {}): string {
-  const cfg = PAYQUIT_CONFIG[req.stateCode];
-  if (!cfg) throw new LandlordTemplateError("unsupported_state", `No pay-or-quit support for ${req.stateCode} yet`);
+export function renderPayOrQuitHtml(req: PayOrQuitRequest, rule: NoticeRuleCfg, opts: LandlordRenderOptions = {}): string {
   const today = opts.todayISO ?? new Date().toISOString().slice(0, 10);
   const served = req.servedDate ?? today;
-  const deadline = payOrQuitDeadline(req.stateCode, served, req.leaseNoticeDays);
+  const deadline = payOrQuitDeadline(rule, served, req.leaseNoticeDays);
   const watermark = opts.watermark ? `<div class="wm">PREVIEW — NOT SERVED<br>NoticeFox</div>` : "";
+  const draftBanner = rule.reviewed ? "" :
+    `<div class="banner draft">DRAFT — PENDING ATTORNEY REVIEW: the content and
+service rules for this state have been researched but not yet reviewed by
+counsel. Do not serve this notice until review is complete.</div>`;
 
-  const prepareBanner = cfg.weSend ? "" : `
+  const serviceBanner = rule.weSend ? "" : `
 <div class="banner">IMPORTANT — HOW THIS NOTICE MUST BE DELIVERED:
 ${req.stateCode === "CA"
   ? "California law (CCP § 1162) does not allow service of this notice by mail alone. It must be delivered personally, by substituted service plus mailing, or by posting plus mailing. Follow the enclosed service instructions and complete the proof of service."
-  : "New York law (RPAPL § 735) does not allow service of this notice by mail alone. It must be delivered personally, by substituted service, or by conspicuous-place service, each followed by the required mailings. Follow the enclosed service instructions and complete the affidavit of service."}
+  : req.stateCode === "NY"
+  ? "New York law (RPAPL § 735) does not allow service of this notice by mail alone. It must be delivered personally, by substituted service, or by conspicuous-place service, each followed by the required mailings. Follow the enclosed service instructions and complete the affidavit of service."
+  : `The law of this state (${esc(rule.statute)}) does not allow service of this notice by mail alone. Follow the enclosed service instructions for your state and complete the proof of service.`}
 </div>`;
+
+  const body = CUSTOM_BODY_STATES.has(req.stateCode)
+    ? customBody(req, rule, deadline)
+    : genericBody(req, rule, deadline);
 
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>
@@ -158,6 +194,7 @@ ${req.stateCode === "CA"
   .sig { margin-top: 2.6em; }
   .small { font-size: 9.5pt; color: #333; }
   .banner { border: 2px solid #111; padding: 10px 12px; font-size: 10.5pt; margin: 1.2em 0; }
+  .banner.draft { border-style: dashed; }
   .wm { position: fixed; top: 40%; left: 0; right: 0; text-align: center;
         transform: rotate(-28deg); font-size: 44pt; font-weight: bold;
         color: rgba(63, 81, 181, 0.16); letter-spacing: 4px; z-index: 99; }
@@ -165,14 +202,15 @@ ${req.stateCode === "CA"
 </style></head>
 <body>
 ${watermark}
-<h1>${esc(cfg.displayName.toUpperCase())}</h1>
+${draftBanner}
+<h1>${esc(rule.displayName.toUpperCase())}</h1>
 <p class="right">${longDate(today)}</p>
 <p><b>TO:</b><br>${partyBlock(req.tenant)}</p>
 <p><b>PREMISES:</b> ${esc(addr(req.propertyAddress))}</p>
-${body(req, cfg, deadline)}
-${prepareBanner}
+${body}
+${serviceBanner}
 <p class="sig">${partyBlock(req.landlord)}<br><br>Landlord / Agent</p>
-<p class="small">Statutory basis: ${esc(cfg.statute)}. This notice was prepared from
+<p class="small">Statutory basis: ${esc(rule.statute)}. This notice was prepared from
 facts supplied by the landlord. NoticeFox is not a law firm and does not provide
 legal advice.</p>
 </body></html>`;

@@ -26,6 +26,9 @@ export const quoteResponseSchema = z.object({
   weSend: z.boolean().optional(),            // false = prepare-only (we generate + instructions)
   leaseCanModify: z.boolean().optional(),    // TX: lease may set a different period
   excludesWeekendsHolidays: z.boolean().optional(),
+  cureRight: z.boolean().optional(),
+  mailBufferDays: z.number().int().optional(),
+  reviewed: z.boolean().optional(),
   products: z.array(z.object({
     slug: z.string(), name: z.string(), priceCents: z.number().int(),
   })),

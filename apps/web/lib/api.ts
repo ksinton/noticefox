@@ -34,3 +34,16 @@ export async function postPreview(body: import("@noticefox/shared").PreviewReque
   }
   return r.blob();
 }
+
+export async function postLandlordPreview(body: import("@noticefox/shared").PayOrQuitRequest): Promise<Blob> {
+  const r = await fetch(`${API}/v1/previews`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const p = await r.json().catch(() => null);
+    throw new Error(p?.detail ?? `preview failed: ${r.status}`);
+  }
+  return r.blob();
+}

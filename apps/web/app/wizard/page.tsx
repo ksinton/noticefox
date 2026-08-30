@@ -13,7 +13,7 @@ export default function WizardChooser() {
         </Link>
         <Link href="/wizard/landlord/" className="block rounded-xl border border-slate-200 bg-white p-6 hover:border-fox">
           <p className="text-lg font-bold">I’m a landlord with a tenant issue</p>
-          <p className="text-sm text-slate-500">Notice to vacate, pay-or-quit — launching soon</p>
+          <p className="text-sm text-slate-500">Pay-or-quit and rent-demand notices, correct for all 50 states + DC</p>
         </Link>
       </div>
     </main>
