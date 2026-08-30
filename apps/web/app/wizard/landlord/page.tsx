@@ -14,8 +14,23 @@ export default function LandlordWizard() {
           content, timing, and delivery method. We’re loading those rules state by state so every
           notice we send is procedurally correct, because a botched notice can void an eviction.
         </p>
-        <p className="mt-4 text-slate-600">
-          Launching first: <b>Texas, Florida, California, New York, Illinois.</b>
+        <div className="mt-5 space-y-2 text-sm">
+          {[
+            ["Texas", "3-Day Notice to Vacate", "Full service — we generate and mail it certified"],
+            ["Florida", "3-Day Notice (statutory form)", "Full service — we generate and mail it certified"],
+            ["Illinois", "5-Day Notice", "Full service — certified mail with return receipt is valid service"],
+            ["California", "3-Day Pay Rent or Quit", "Prepare & guide — CA law requires in-person or post-and-mail service; we generate the notice, service instructions, and proof-of-service form"],
+            ["New York", "14-Day Rent Demand", "Prepare & guide — NY law requires personal/substituted/conspicuous service; we generate the demand, instructions, and affidavit"],
+          ].map(([st, doc, mode]) => (
+            <div key={st} className="rounded-lg border border-slate-200 bg-slate-50/50 p-3">
+              <p className="font-semibold">{st} — {doc}</p>
+              <p className="text-slate-500">{mode}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-4 text-xs text-slate-500">
+          The notice content and deadlines above are live in our rules engine now; the
+          landlord wizard opens shortly.
         </p>
         <a href="mailto:kimsinton@gmail.com?subject=NoticeFox%20landlord%20waitlist"
           className="mt-6 inline-block rounded-lg bg-fox px-6 py-3 font-semibold text-white hover:bg-fox-dark">

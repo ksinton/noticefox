@@ -44,6 +44,10 @@ export function buildQuote(req: QuoteRequest, today = new Date()): QuoteResponse
     minNoticeDays: rule.min_notice_days,
     earliestActionDate,
     statuteCite: rule.statute_cite,
+    ...(rule.display_name ? { displayName: rule.display_name } : {}),
+    weSend: rule.we_send === 1,
+    leaseCanModify: rule.lease_can_modify === 1,
+    excludesWeekendsHolidays: rule.excludes_weekends_holidays === 1,
     products,
     disclaimer: DISCLAIMER,
   };

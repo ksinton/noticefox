@@ -13,13 +13,14 @@ const products = [
   row({ id: 2, slug: "letter_evidence", name: "Certified Letter + Evidence Pack", price_cents: 1999, credit_cents: 0, active: 1 }),
   row({ id: 1, slug: "letter_certified", name: "Certified Letter", price_cents: 1499, credit_cents: 0, active: 1 }),
 ];
+const ruleDefaults = { display_name: null, excludes_weekends_holidays: 0, lease_can_modify: 0, we_send: 1 };
 const rule = row({
   id: 1, state_id: 43, notice_type_id: 1, service_method_id: 2,
-  min_notice_days: 0, statute_cite: null, template_slug: "demand_invoice_v1", notes: null,
+  min_notice_days: 0, statute_cite: null, template_slug: "demand_invoice_v1", notes: null, ...ruleDefaults,
 });
 const vacateRule = row({
   id: 2, state_id: 43, notice_type_id: 2, service_method_id: 2,
-  min_notice_days: 3, statute_cite: "Tex. Prop. Code § 24.005", template_slug: "tx_vacate_v1", notes: null,
+  min_notice_days: 3, statute_cite: "Tex. Prop. Code § 24.005", template_slug: "tx_vacate_v1", notes: null, ...ruleDefaults,
 });
 const vacate = row({ id: 2, slug: "notice_to_vacate", name: "Notice to Vacate" });
 

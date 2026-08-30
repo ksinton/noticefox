@@ -23,6 +23,17 @@ async function getBrowser(): Promise<Browser> {
   return browser;
 }
 
+export async function renderHtmlToPdf(html: string): Promise<Buffer> {
+  const b = await getBrowser();
+  const page = await b.newPage();
+  try {
+    await page.setContent(html, { waitUntil: "load" });
+    return await page.pdf({ format: "Letter", printBackground: true });
+  } finally {
+    await page.close();
+  }
+}
+
 export async function renderPreviewPdf(req: PreviewRequest): Promise<Buffer> {
   const html = renderDemandInvoiceHtml(req, { watermark: true });
   const b = await getBrowser();

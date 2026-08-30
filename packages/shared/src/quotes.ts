@@ -22,6 +22,10 @@ export const quoteResponseSchema = z.object({
   minNoticeDays: z.number().int(),
   earliestActionDate: z.string().nullable(),
   statuteCite: z.string().nullable(),
+  displayName: z.string().optional(),        // state-specific instrument name
+  weSend: z.boolean().optional(),            // false = prepare-only (we generate + instructions)
+  leaseCanModify: z.boolean().optional(),    // TX: lease may set a different period
+  excludesWeekendsHolidays: z.boolean().optional(),
   products: z.array(z.object({
     slug: z.string(), name: z.string(), priceCents: z.number().int(),
   })),

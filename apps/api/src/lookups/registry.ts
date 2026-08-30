@@ -11,6 +11,7 @@ interface ProductRow extends RowDataPacket { id: number; slug: string; name: str
 interface RuleRow extends RowDataPacket {
   id: number; state_id: number; notice_type_id: number; service_method_id: number;
   min_notice_days: number; statute_cite: string | null; template_slug: string; notes: string | null;
+  display_name: string | null; excludes_weekends_holidays: number; lease_can_modify: number; we_send: number;
 }
 interface MetaRow extends RowDataPacket { version: number; }
 
@@ -41,7 +42,7 @@ async function loadSnapshot(): Promise<Registry> {
     query<LuRow>("SELECT id, slug, name FROM lu_letter_statuses"),
     query<LuRow>("SELECT id, slug, name FROM lu_ledger_entry_types"),
     query<ProductRow>("SELECT id, slug, name, price_cents, credit_cents, active FROM lu_products WHERE active = 1"),
-    query<RuleRow>("SELECT id, state_id, notice_type_id, service_method_id, min_notice_days, statute_cite, template_slug, notes FROM lu_notice_rules"),
+    query<RuleRow>("SELECT id, state_id, notice_type_id, service_method_id, min_notice_days, statute_cite, template_slug, notes, display_name, excludes_weekends_holidays, lease_can_modify, we_send FROM lu_notice_rules"),
   ]);
 
   const ruleMap = new Map<string, RuleRow>();
