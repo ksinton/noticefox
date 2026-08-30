@@ -30,6 +30,9 @@ export interface LandlordWizardState {
   tenant: PartyDraft;
   landlord: PartyDraft;
   stateInfo: QuoteResponse | null;   // fetched when a state is picked — powers the early warning
+  donationCents: number;             // prepare-only states: optional pay-what-you-want
+  featureRequest: string;            // prepare-only states: what should we build?
+  feedbackEmail: string;
   quoteError: string | null;
   previewUrl: string | null;
   loading: boolean;
@@ -45,7 +48,8 @@ const initial = {
   propAddrLine1: "", propAddrLine2: "", propCity: "", propZip: "", propCounty: "",
   leaseNoticeDays: "", landlordPhone: "", paymentHours: "",
   tenant: { ...emptyParty }, landlord: { ...emptyParty },
-  stateInfo: null, quoteError: null, previewUrl: null, loading: false,
+  stateInfo: null, donationCents: 0, featureRequest: "", feedbackEmail: "",
+  quoteError: null, previewUrl: null, loading: false,
 };
 
 export const useLandlordWizard = create<LandlordWizardState>()(persist((set) => ({

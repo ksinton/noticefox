@@ -47,3 +47,13 @@ export async function postLandlordPreview(body: import("@noticefox/shared").PayO
   }
   return r.blob();
 }
+
+export async function postFeedback(body: {
+  email?: string; stateCode?: string; context?: string; message: string; donationIntentCents?: number;
+}): Promise<void> {
+  await fetch(`${API}/v1/feedback`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => {});  // fire-and-forget; feedback must never block the flow
+}

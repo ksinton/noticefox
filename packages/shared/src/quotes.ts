@@ -29,6 +29,7 @@ export const quoteResponseSchema = z.object({
   cureRight: z.boolean().optional(),
   mailBufferDays: z.number().int().optional(),
   reviewed: z.boolean().optional(),
+  multiStep: z.boolean().optional(),   // sequence: dual mailings / timed follow-up notice
   products: z.array(z.object({
     slug: z.string(), name: z.string(), priceCents: z.number().int(),
   })),

@@ -5,7 +5,7 @@
 import { useEffect, useCallback } from "react";
 import Link from "next/link";
 import { US_STATES, centsToUsd } from "@noticefox/shared";
-import { postQuote, postLandlordPreview } from "@/lib/api";
+import { postQuote, postLandlordPreview, postFeedback } from "@/lib/api";
 import { amountToCents, partyComplete, type PartyDraft } from "@/lib/store";
 import {
   useLandlordWizard, LANDLORD_QUESTION_STEPS, LANDLORD_SEQUENCE, stateExtras,
@@ -80,6 +80,14 @@ export default function LandlordWizard() {
       });
       if (w.previewUrl) URL.revokeObjectURL(w.previewUrl);
       w.set({ previewUrl: URL.createObjectURL(blob), loading: false });
+      if (w.stateInfo?.weSend === false && (w.featureRequest.trim() || w.donationCents > 0)) {
+        void postFeedback({
+          ...(w.feedbackEmail.trim() ? { email: w.feedbackEmail.trim() } : {}),
+          stateCode: w.stateCode, context: "landlord_prepare_kit",
+          message: w.featureRequest.trim() || "(donation intent only)",
+          donationIntentCents: w.donationCents,
+        });
+      }
       advance(LANDLORD_SEQUENCE.indexOf("preview"));
     } catch (e) {
       w.set({ quoteError: (e as Error).message, loading: false });
@@ -226,6 +234,7 @@ function StepState({ pickState, next }: { pickState: (c: string) => void; next: 
               <ul className="mt-2 space-y-1 text-amber-900">
                 <li><b>What you’ll get:</b> the correctly written notice for your state, step-by-step service instructions, and a proof-of-service form for your records.</li>
                 <li><b>What you’ll need to do:</b> deliver it the way your state requires — typically handing it to the tenant, or posting it on the door plus mailing a copy. Our instructions walk you through it.</li>
+                <li><b>What it costs:</b> nothing. Because you complete the delivery yourself, the prep kit is free — if it saves your eviction case, we welcome a donation.</li>
               </ul>
               {info.reviewed === false && (
                 <p className="mt-2 text-xs text-amber-800">This state’s template is in final legal review — you can preview it today; sending opens shortly.</p>
@@ -403,17 +412,70 @@ function Plan({ onPreview, back }: { onPreview: () => void; back: () => void }) 
         <Row label="Delivery"
           value={info.weSend === false ? "You serve it (we provide instructions + proof-of-service form)" : "We mail it certified with tracking"} />
       </div>
-      <div className="mt-6 space-y-3">
-        {info.products.map((p) => (
-          <div key={p.slug} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 p-4">
-            <span className="font-semibold text-ink">{p.name}</span>
-            <span className="text-lg font-extrabold text-ink">{centsToUsd(p.priceCents)}</span>
-          </div>
-        ))}
-      </div>
+      {info.weSend === false ? (
+        <FreeKitPanel />
+      ) : (
+        <div className="mt-6 space-y-3">
+          {info.products.map((p) => (
+            <div key={p.slug} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-ink">{p.name}</span>
+                <span className="text-lg font-extrabold text-ink">{centsToUsd(p.priceCents)}</span>
+              </div>
+              {info.multiStep && p.slug === "notice_full_service" && (
+                <p className="mt-2 text-xs text-slate-500">
+                  Your state requires more than one mailing: we send both required copies
+                  (regular + certified), wait out the legal period, then automatically send
+                  the follow-up notice your state requires before filing. Every step is
+                  tracked in your evidence pack.
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       {w.quoteError && <p className="mt-3 text-sm text-red-600">{w.quoteError}</p>}
       <Nav canNext onNext={onPreview} onBack={back} nextLabel="Preview my notice — free" />
       <p className="mt-4 text-xs text-slate-400">{info.disclaimer}</p>
+    </div>
+  );
+}
+
+function FreeKitPanel() {
+  const w = useLandlordWizard();
+  const amounts = [0, 500, 1000, 2000];
+  return (
+    <div className="mt-6 space-y-4">
+      <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-4">
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-emerald-900">Notice Prep Kit — you serve it</span>
+          <span className="text-lg font-extrabold text-emerald-900">Free</span>
+        </div>
+        <p className="mt-1 text-xs text-emerald-800">
+          The state-correct notice, step-by-step service instructions, and a proof-of-service form.
+        </p>
+      </div>
+      <div>
+        <p className="text-sm font-semibold">Chip in if it helps? <span className="font-normal text-slate-400">(optional)</span></p>
+        <div className="mt-2 flex gap-2">
+          {amounts.map((a) => (
+            <button key={a} onClick={() => w.set({ donationCents: a })}
+              className={`flex-1 rounded-lg border py-2 text-sm font-semibold ${
+                w.donationCents === a ? "border-fox bg-fox/5" : "border-slate-200 hover:border-fox-light"}`}>
+              {a === 0 ? "Not today" : centsToUsd(a)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="text-sm font-semibold">What should NoticeFox build next for you? <span className="font-normal text-slate-400">(optional)</span></p>
+        <textarea value={w.featureRequest} onChange={(e) => w.set({ featureRequest: e.target.value })}
+          placeholder="e.g. serve it for me, remind me of my filing deadline, report to rent bureaus…"
+          className="mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm" rows={2} />
+        <input value={w.feedbackEmail} onChange={(e) => w.set({ feedbackEmail: e.target.value })}
+          placeholder="Email (optional — so we can tell you when it exists)"
+          className="mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm" />
+      </div>
     </div>
   );
 }
@@ -431,7 +493,9 @@ function Preview({ back }: { back: () => void }) {
       )}
       <button disabled title="Checkout arrives in the next build"
         className="mt-6 w-full rounded-lg bg-fox py-3 font-semibold text-white opacity-50">
-        {w.stateInfo?.weSend === false ? "Get my service kit (next build)" : "Send it certified (next build)"}
+        {w.stateInfo?.weSend === false
+          ? (w.donationCents > 0 ? `Download free kit + donate ${centsToUsd(w.donationCents)} (next build)` : "Download my free service kit (next build)")
+          : w.stateInfo?.multiStep ? "Start full service — $34.99 (next build)" : "Send it certified (next build)"}
       </button>
       <button onClick={back} className="mt-3 w-full rounded-lg border border-slate-300 py-2.5 font-semibold hover:border-fox">
         Edit my answers

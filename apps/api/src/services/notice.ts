@@ -30,7 +30,18 @@ export function buildQuote(req: QuoteRequest, today = new Date()): QuoteResponse
     earliestActionDate = d.toISOString().slice(0, 10);
   }
 
-  const products = ["letter_evidence", "letter_certified"]
+  // Product selection is rule-driven:
+  //  - prepare-only states (we can't legally serve): FREE prep kit (donation-supported)
+  //  - multi-step sequences (dual mailings + timed follow-up): premium full-service
+  //  - simple mail-valid notices & demand letters: standard letter products
+  const isLandlordNotice = noticeType.slug === "late_rent";
+  const weSend = rule.we_send === 1;
+  const multiStep = !!rule.sequence_json;
+  const productSlugs =
+    isLandlordNotice && !weSend ? ["notice_prepare_kit"]
+    : isLandlordNotice && multiStep ? ["notice_full_service"]
+    : ["letter_evidence", "letter_certified"];
+  const products = productSlugs
     .map((slug) => lu.productBySlug.get(slug))
     .filter((p): p is NonNullable<typeof p> => !!p)
     .map((p) => ({ slug: p.slug, name: p.name, priceCents: p.price_cents }));
@@ -51,6 +62,7 @@ export function buildQuote(req: QuoteRequest, today = new Date()): QuoteResponse
     cureRight: rule.cure_right === 1,
     mailBufferDays: rule.mail_buffer_days,
     reviewed: rule.reviewed === 1,
+    multiStep,
     products,
     disclaimer: DISCLAIMER,
   };
