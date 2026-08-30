@@ -1,6 +1,6 @@
 // Watermarked PDF preview: HTML template -> Chromium print -> PDF buffer.
 // One shared browser instance; pages are cheap, launches are not.
-import { chromium, type Browser } from "playwright";
+import type { Browser } from "playwright";
 import type { PreviewRequest } from "@noticefox/shared";
 import { renderDemandInvoiceHtml } from "./template.js";
 
@@ -8,6 +8,14 @@ let browser: Browser | null = null;
 
 async function getBrowser(): Promise<Browser> {
   if (browser && browser.isConnected()) return browser;
+  let chromium: (typeof import("playwright"))["chromium"];
+  try {
+    ({ chromium } = await import("playwright"));
+  } catch {
+    throw new Error(
+      "Preview rendering needs Playwright. Run: pnpm install && npx playwright install chromium"
+    );
+  }
   browser = await chromium.launch({
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
     ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),

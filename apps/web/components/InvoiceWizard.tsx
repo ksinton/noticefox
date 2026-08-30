@@ -92,24 +92,36 @@ export default function InvoiceWizard() {
   }
 
   const questionIdx = INVOICE_STEPS.indexOf(step as (typeof INVOICE_STEPS)[number]);
+  // On post-question screens (verdict, addresses, preview) every question chip
+  // is "completed" and clickable, so users can hop back to any answer.
+  const completedThrough = questionIdx >= 0 ? questionIdx : INVOICE_STEPS.length;
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-14">
       <p className="text-sm font-bold uppercase tracking-widest text-fox">NoticeFox</p>
       <h1 className="mt-2 text-3xl font-extrabold">Let’s get you paid.</h1>
 
-      {questionIdx >= 0 && (
-        <ol className="mt-6 flex gap-2">
-          {INVOICE_STEPS.map((s, i) => (
-            <li key={s} className={`flex-1 rounded-full py-1 text-center text-xs font-semibold ${
-              i < questionIdx ? "bg-fox text-white"
-              : i === questionIdx ? "bg-fox-light text-fox-dark"
-              : "bg-slate-200 text-slate-500"}`}>
-              {STEP_LABELS[s]}
+      <ol className="mt-6 flex gap-2">
+        {INVOICE_STEPS.map((s, i) => {
+          const done = i < completedThrough;
+          const current = i === questionIdx;
+          return (
+            <li key={s} className="flex-1">
+              <button
+                onClick={() => done && advance(i)}
+                disabled={!done}
+                title={done ? `Go back to ${STEP_LABELS[s]}` : undefined}
+                className={`w-full rounded-full py-1 text-center text-xs font-semibold ${
+                  done ? "bg-fox text-white hover:bg-fox-dark cursor-pointer"
+                  : current ? "bg-fox-light text-fox-dark"
+                  : "bg-slate-200 text-slate-500"}`}
+              >
+                {STEP_LABELS[s]}
+              </button>
             </li>
-          ))}
-        </ol>
-      )}
+          );
+        })}
+      </ol>
 
       <div className="mt-8 rounded-xl border border-slate-200 bg-white p-8">
         {step === "state" && <StepState next={next} />}

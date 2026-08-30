@@ -14,11 +14,14 @@ pnpm install
 docker compose up -d            # MariaDB :3306 + phpMyAdmin :8080 (root/root)
 cp .env.example .env            # then edit secrets
 node packages/db/migrate.mjs    # apply migrations + lookup seeds
+npx playwright install chromium # one-time: browser for letter-preview rendering
 pnpm dev                        # web :3000 · admin :3100 · api :4000
 ```
 
 Smoke test: `curl localhost:4000/v1/health` → `{"ok":true,"lookupVersion":1}` and
 `curl -X POST localhost:4000/v1/quotes -H 'content-type: application/json' -d '{"stateCode":"TX","noticeTypeSlug":"demand_letter_invoice","firstParty":true}'`.
+
+**After pulling updates:** always run `pnpm install` first — new features may add dependencies.
 
 ## Tests
 

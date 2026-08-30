@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
 export default {
+  outputFileTracingRoot: join(dirname(fileURLToPath(import.meta.url)), "../../"),
   output: "export",          // static export: SEO-ready HTML + SPA hydration; no Next server
   trailingSlash: true,
   images: { unoptimized: true },
