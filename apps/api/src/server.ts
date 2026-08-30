@@ -8,6 +8,7 @@ import { initRegistry } from "./lookups/registry.js";
 import { publicRoutes } from "./routes/public.js";
 import { previewRoutes } from "./routes/previews.js";
 import { feedbackRoutes } from "./routes/feedback.js";
+import { confirmationRoutes } from "./routes/confirmations.js";
 import { startJobWorker } from "./services/jobs.js";
 
 // Local dev: load the repo-root .env before validating. Node built-in, no deps.
@@ -38,6 +39,7 @@ await initRegistry(env.LOOKUP_POLL_SECONDS);
 await app.register(publicRoutes);
 await app.register(previewRoutes);
 await app.register(feedbackRoutes);
+await app.register(confirmationRoutes);
 startJobWorker();
 
 app.listen({ port: env.PORT, host: "0.0.0.0" }).catch((err) => {

@@ -240,6 +240,30 @@ function StepState({ pickState, next }: { pickState: (c: string) => void; next: 
                 <p className="mt-2 text-xs text-amber-800">This state’s template is in final legal review — you can preview it today; sending opens shortly.</p>
               )}
             </div>
+          ) : info.multiStep ? (
+            <div className="rounded-lg border-2 border-fox bg-fox/5 p-4 text-sm">
+              <p className="font-bold text-fox-dark">
+                {info.state} makes landlords work harder than almost any state — we automate every step.
+              </p>
+              <p className="mt-2 text-slate-700">
+                Your state doesn’t accept one letter in one envelope. The law requires
+                <b> two separate notices and four mailings</b>, on a legal clock, before you can file:
+              </p>
+              <ul className="mt-2 space-y-1 text-slate-700">
+                <li>✓ <b>Notice #1, mailed twice</b> — regular AND certified mail the same day (both are required)</li>
+                <li>✓ <b>We run the legal clock</b> — the cure period plus mail-time buffer, counted correctly</li>
+                <li>✓ <b>We check with you first</b> — before the final notice goes out, we ask “did they pay?” If they paid, nothing more is sent. Ever.</li>
+                <li>✓ <b>Notice #2, mailed twice</b> — the pre-filing notice your state requires, sent automatically when you confirm</li>
+                <li>✓ <b>One court-ready evidence pack</b> covering every mailing, tracking number, and date</li>
+              </ul>
+              <p className="mt-3 font-semibold text-fox-dark">
+                All of it — {info.products[0] ? centsToUsd(info.products[0].priceCents) : "$34.99"}, once.
+                Doing it yourself means four post-office trips and a calendar mistake away from a dismissed case.
+              </p>
+              {info.reviewed === false && (
+                <p className="mt-2 text-xs text-slate-500">This state’s templates are in final legal review — preview today; sending opens shortly.</p>
+              )}
+            </div>
           ) : (
             <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900">
               <p className="font-semibold">Good news — we can serve this one for you.</p>
@@ -423,12 +447,14 @@ function Plan({ onPreview, back }: { onPreview: () => void; back: () => void }) 
                 <span className="text-lg font-extrabold text-ink">{centsToUsd(p.priceCents)}</span>
               </div>
               {info.multiStep && p.slug === "notice_full_service" && (
-                <p className="mt-2 text-xs text-slate-500">
-                  Your state requires more than one mailing: we send both required copies
-                  (regular + certified), wait out the legal period, then automatically send
-                  the follow-up notice your state requires before filing. Every step is
-                  tracked in your evidence pack.
-                </p>
+                <ul className="mt-3 space-y-1.5 text-xs text-slate-600">
+                  <li>✓ <b>Day 1:</b> Notice #1 mailed twice — regular + certified with tracking (your state requires both)</li>
+                  <li>✓ <b>The legal clock, handled:</b> cure period + mail-time buffer counted for you — no calendar risk</li>
+                  <li>✓ <b>The payment check:</b> before anything else is sent we ask you “did they pay?” — if yes, the sequence stops instantly and nothing more is mailed</li>
+                  <li>✓ <b>Final step:</b> the pre-filing notice your state requires, mailed twice, automatically, only after you confirm</li>
+                  <li>✓ <b>One evidence pack:</b> every letter, tracking number, and date in a single court-ready file</li>
+                  <li className="text-slate-400">Four mailings, two documents, one price — versus four post-office trips and a deadline you can’t miss.</li>
+                </ul>
               )}
             </div>
           ))}

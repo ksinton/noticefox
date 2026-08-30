@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planSequence, type SequenceStep } from "../src/services/jobs.js";
+import { planSequence, sha256, type SequenceStep } from "../src/services/jobs.js";
 
 const IA_SEQUENCE: SequenceStep[] = [
   { step: "mail", classes: ["first_class", "certified_err"], doc: "primary" },
@@ -28,5 +28,27 @@ describe("planSequence", () => {
   it("empty and mail-only sequences plan sanely", () => {
     expect(planSequence([])).toEqual([]);
     expect(planSequence([{ step: "mail", doc: "x" }])[0]!.offsetDays).toBe(0);
+  });
+});
+
+describe("confirmation gate", () => {
+  it("IA sequence marks the final step as confirmation-gated", () => {
+    const seq: SequenceStep[] = [
+      { step: "mail", classes: ["first_class", "certified_err"], doc: "primary" },
+      { step: "wait", days: 7 },
+      { step: "mail", doc: "second_notice", requires_confirmation: true, confirm_lead_days: 2 },
+    ];
+    const plan = planSequence(seq);
+    expect(plan[1]!.step.requires_confirmation).toBe(true);
+    expect(plan[1]!.step.confirm_lead_days).toBe(2);
+    expect(plan[0]!.step.requires_confirmation).toBeUndefined();  // first mailing is unconditional
+  });
+});
+
+describe("token hashing", () => {
+  it("sha256 is deterministic and hex-shaped", () => {
+    expect(sha256("abc")).toBe(sha256("abc"));
+    expect(sha256("abc")).toMatch(/^[0-9a-f]{64}$/);
+    expect(sha256("abc")).not.toBe(sha256("abd"));
   });
 });
