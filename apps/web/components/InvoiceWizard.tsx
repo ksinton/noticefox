@@ -286,15 +286,22 @@ function StepEscalation({ next, back }: { next: () => void; back: () => void }) 
         Your letter may only state consequences you genuinely intend. That keeps it legal — and more credible.
       </p>
       <div className="mt-5 space-y-3">
-        {options.map((o) => (
-          <button key={o.value}
-            onClick={() => w.set({ escalationIntent: o.value, escalationAttested: false })}
-            className={`w-full rounded-lg border p-4 text-left ${
-              w.escalationIntent === o.value ? "border-fox bg-fox/5" : "border-slate-200 hover:border-fox-light"}`}>
-            <p className="font-semibold">{o.title}</p>
-            <p className="text-sm text-slate-500">{o.sub}</p>
-          </button>
-        ))}
+        {options.map((o) => {
+          const selected = w.escalationIntent === o.value;
+          return (
+            <label key={o.value}
+              className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 ${
+                selected ? "border-fox bg-slate-50" : "border-slate-200 bg-slate-50/50 hover:border-fox-light"}`}>
+              <input type="radio" name="escalation" checked={selected}
+                onChange={() => w.set({ escalationIntent: o.value, escalationAttested: false })}
+                className="mt-1 h-5 w-5 accent-fox" />
+              <span>
+                <span className="block font-semibold text-ink">{o.title}</span>
+                <span className="block text-sm text-slate-500">{o.sub}</span>
+              </span>
+            </label>
+          );
+        })}
       </div>
       {needsAttest && (
         <label className="mt-5 flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
