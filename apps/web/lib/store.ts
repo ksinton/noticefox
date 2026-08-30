@@ -31,6 +31,7 @@ export interface WizardState {
   invoiceRef: string;
   escalationIntent: EscalationIntent;
   escalationAttested: boolean;
+  productSlug: string;
   firstPartyAttested: boolean;
   recipient: PartyDraft;
   sender: PartyDraft;
@@ -56,6 +57,7 @@ const initial = {
   invoiceRef: "",
   escalationIntent: "none" as EscalationIntent,
   escalationAttested: false,
+  productSlug: "letter_evidence",
   firstPartyAttested: false,
   recipient: { ...emptyParty },
   sender: { ...emptyParty },

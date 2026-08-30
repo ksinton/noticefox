@@ -101,9 +101,22 @@ export default function InvoiceWizard() {
   }, [step]);
 
   const questionIdx = INVOICE_STEPS.indexOf(step as (typeof INVOICE_STEPS)[number]);
-  // On post-question screens (letter plan, addresses, preview) every question chip
-  // is "completed" and clickable, so users can hop back to any answer.
-  const completedThrough = questionIdx >= 0 ? questionIdx : INVOICE_STEPS.length;
+
+  // A question step is "valid" when its answer is complete. A chip is clickable
+  // (backward OR forward) when every step before it is valid — you can jump
+  // ahead as long as nothing earlier is missing.
+  const stepValid: Record<string, boolean> = {
+    state: !!w.stateCode,
+    amount: amountToCents(w.amountDollars) !== null && w.description.trim().length > 2,
+    timeline: !!w.dueDate,
+    escalation: w.escalationIntent === "none" || w.escalationAttested,
+    confirm: w.firstPartyAttested,
+  };
+  const clickableThrough = (() => {
+    let n = 0;
+    for (const s of INVOICE_STEPS) { if (stepValid[s]) n++; else break; }
+    return n; // chips 0..n are clickable (n = first incomplete step, also allowed)
+  })();
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-14">
@@ -112,18 +125,20 @@ export default function InvoiceWizard() {
 
       <ol className="mt-6 flex gap-2">
         {INVOICE_STEPS.map((s, i) => {
-          const done = i < completedThrough;
+          const complete = stepValid[s];
           const current = i === questionIdx;
+          const clickable = i <= clickableThrough && !current;
           return (
             <li key={s} className="flex-1">
               <button
-                onClick={() => done && advance(i)}
-                disabled={!done}
-                title={done ? `Go back to ${STEP_LABELS[s]}` : undefined}
+                onClick={() => clickable && advance(i)}
+                disabled={!clickable}
+                title={clickable ? `Go to ${STEP_LABELS[s]}` : undefined}
                 className={`w-full rounded-full py-1 text-center text-xs font-semibold ${
-                  done ? "bg-fox text-white hover:bg-fox-dark cursor-pointer"
-                  : current ? "bg-fox-light text-fox-dark"
-                  : "bg-slate-200 text-slate-500"}`}
+                  current ? "bg-fox-light text-fox-dark"
+                  : complete ? "bg-fox text-white hover:bg-fox-dark cursor-pointer"
+                  : clickable ? "bg-slate-300 text-slate-600 hover:bg-fox-light cursor-pointer"
+                  : "bg-slate-200 text-slate-400"}`}
               >
                 {STEP_LABELS[s]}
               </button>
@@ -346,20 +361,38 @@ function LetterPlan({ next, back }: { next: () => void; back: () => void }) {
       <p className="mt-3 text-xs text-slate-500">
         Certified delivery means the postal record itself is proof they received it.
       </p>
-      <div className="mt-6 rounded-lg bg-fox-dark p-5 text-white">
-        {q.products.map((p, i) => (
-          <div key={p.slug} className={`flex items-center justify-between ${i > 0 ? "mt-3 border-t border-white/10 pt-3" : ""}`}>
-            <div>
-              <p className="font-semibold">{p.name}</p>
-              {p.slug === "letter_evidence" && (
-                <p className="text-xs text-fox-light">Letter + USPS tracking + affidavit of mailing — what you hand a judge</p>
-              )}
-            </div>
-            <p className="text-lg font-extrabold">{centsToUsd(p.priceCents)}</p>
-          </div>
-        ))}
+      <p className="mt-6 text-sm font-semibold">Choose your option:</p>
+      <div className="mt-2 space-y-3">
+        {q.products.map((p) => {
+          const selected = w.productSlug === p.slug;
+          return (
+            <label key={p.slug}
+              className={`flex cursor-pointer items-center justify-between gap-4 rounded-lg border p-4 ${
+                selected ? "border-fox bg-slate-50" : "border-slate-200 bg-slate-50/50 hover:border-fox-light"}`}>
+              <span className="flex items-start gap-3">
+                <input type="radio" name="product" checked={selected}
+                  onChange={() => w.set({ productSlug: p.slug })}
+                  className="mt-1 h-5 w-5 accent-fox" />
+                <span>
+                  <span className="block font-semibold text-ink">{p.name}</span>
+                  {p.slug === "letter_evidence" && (
+                    <span className="block text-xs text-slate-500">
+                      Letter + USPS tracking + affidavit of mailing — what you hand a judge
+                    </span>
+                  )}
+                  {p.slug === "letter_certified" && (
+                    <span className="block text-xs text-slate-500">
+                      Certified delivery with tracking — no evidence pack
+                    </span>
+                  )}
+                </span>
+              </span>
+              <span className="text-lg font-extrabold text-ink">{centsToUsd(p.priceCents)}</span>
+            </label>
+          );
+        })}
       </div>
-      <NavButtons canNext onNext={next} onBack={back} nextLabel="Preview my letter — free" />
+      <NavButtons canNext={!!w.productSlug} onNext={next} onBack={back} nextLabel="Preview my letter — free" />
       <p className="mt-4 text-xs text-slate-400">{q.disclaimer}</p>
     </div>
   );
