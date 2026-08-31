@@ -6,6 +6,8 @@ Court-ready legal notices as a service — the action layer for legal & administ
 
 pnpm monorepo: `apps/web` (customer SPA, Next static export) · `apps/admin` (admin console) · `apps/api` (Fastify: REST + MCP) · `packages/shared` (types/schemas) · `packages/db` (migrations + query helper).
 
+Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) is the living technical spec. [`docs/research/`](docs/research/README.md) holds the business plan, market research, 51-state landlord notice rules and investor deck — the planning archive behind the build.
+
 ## Local development
 
 ```bash
