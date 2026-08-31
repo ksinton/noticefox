@@ -2,10 +2,10 @@
 // Landlord flow: state FIRST, and the moment a state is picked we fetch its
 // rule and show — right away — what the landlord will get and, for states like
 // California, exactly what they must do themselves to complete legal service.
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useState } from "react";
 import Link from "next/link";
 import { US_STATES, centsToUsd } from "@noticefox/shared";
-import { postQuote, postLandlordPreview, postFeedback } from "@/lib/api";
+import { postQuote, postLandlordPreview, postFeedback, postCheckout } from "@/lib/api";
 import { amountToCents, partyComplete, type PartyDraft } from "@/lib/store";
 import {
   useLandlordWizard, LANDLORD_QUESTION_STEPS, LANDLORD_SEQUENCE, stateExtras,
@@ -36,6 +36,10 @@ export default function LandlordWizard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // E2E hook: React has attached handlers (Next dev hydrates after "load").
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
+
   const advance = useCallback((toIdx: number) => {
     history.pushState({ ...(history.state ?? {}), nfLIdx: toIdx }, "");
     useLandlordWizard.getState().goto(toIdx);
@@ -55,29 +59,35 @@ export default function LandlordWizard() {
     }
   }
 
-  async function getPreview() {
+  function buildFacts(): import("@noticefox/shared").PayOrQuitRequest | null {
     const rentAmountCents = amountToCents(w.rentDollars);
-    if (!rentAmountCents || !w.stateInfo) return;
+    if (!rentAmountCents || !w.stateInfo) return null;
+    return {
+      noticeTypeSlug: "late_rent",
+      stateCode: w.stateCode,
+      rentAmountCents,
+      rentPeriod: w.rentPeriod,
+      propertyAddress: {
+        addrLine1: w.propAddrLine1.trim(),
+        ...(w.propAddrLine2.trim() ? { addrLine2: w.propAddrLine2.trim() } : {}),
+        city: w.propCity.trim(), stateCode: w.stateCode, zip: w.propZip.trim(),
+      },
+      ...(w.propCounty.trim() ? { propertyCounty: w.propCounty.trim() } : {}),
+      tenant: toParty(w.tenant),
+      landlord: toParty(w.landlord),
+      ...(w.landlordPhone.trim() ? { landlordPhone: w.landlordPhone.trim() } : {}),
+      ...(w.paymentHours.trim() ? { paymentHours: w.paymentHours.trim() } : {}),
+      ...(w.leaseNoticeDays ? { leaseNoticeDays: Number(w.leaseNoticeDays) } : {}),
+      firstParty: true,
+    };
+  }
+
+  async function getPreview() {
+    const facts = buildFacts();
+    if (!facts) return;
     w.set({ loading: true, quoteError: null });
     try {
-      const blob = await postLandlordPreview({
-        noticeTypeSlug: "late_rent",
-        stateCode: w.stateCode,
-        rentAmountCents,
-        rentPeriod: w.rentPeriod,
-        propertyAddress: {
-          addrLine1: w.propAddrLine1.trim(),
-          ...(w.propAddrLine2.trim() ? { addrLine2: w.propAddrLine2.trim() } : {}),
-          city: w.propCity.trim(), stateCode: w.stateCode, zip: w.propZip.trim(),
-        },
-        ...(w.propCounty.trim() ? { propertyCounty: w.propCounty.trim() } : {}),
-        tenant: toParty(w.tenant),
-        landlord: toParty(w.landlord),
-        ...(w.landlordPhone.trim() ? { landlordPhone: w.landlordPhone.trim() } : {}),
-        ...(w.paymentHours.trim() ? { paymentHours: w.paymentHours.trim() } : {}),
-        ...(w.leaseNoticeDays ? { leaseNoticeDays: Number(w.leaseNoticeDays) } : {}),
-        firstParty: true,
-      });
+      const blob = await postLandlordPreview(facts);
       if (w.previewUrl) URL.revokeObjectURL(w.previewUrl);
       w.set({ previewUrl: URL.createObjectURL(blob), loading: false });
       if (w.stateInfo?.weSend === false && (w.featureRequest.trim() || w.donationCents > 0)) {
@@ -89,6 +99,32 @@ export default function LandlordWizard() {
         });
       }
       advance(LANDLORD_SEQUENCE.indexOf("preview"));
+    } catch (e) {
+      w.set({ quoteError: (e as Error).message, loading: false });
+    }
+  }
+
+  // Preview -> checkout. Product comes from the state rule (kit / full service /
+  // certified); the API re-derives price and refuses anything else.
+  async function checkout() {
+    const facts = buildFacts();
+    if (!facts || !w.stateInfo) return;
+    const productSlug = w.stateInfo.products[0]?.slug ?? "letter_evidence";
+    const isKit = productSlug === "notice_prepare_kit";
+    if (isKit && !w.feedbackEmail.trim()) {
+      w.set({ quoteError: "Enter your email above so we know where to send your kit." });
+      return;
+    }
+    w.set({ loading: true, quoteError: null });
+    try {
+      const res = await postCheckout({
+        productSlug,
+        draft: { kind: "landlord", facts },
+        ...(w.feedbackEmail.trim() ? { email: w.feedbackEmail.trim() } : {}),
+        ...(isKit ? { donationCents: w.donationCents } : {}),
+      });
+      if (res.url) { window.location.assign(res.url); return; }
+      window.location.assign(`/checkout/success?ref=${encodeURIComponent(res.ref)}`);
     } catch (e) {
       w.set({ quoteError: (e as Error).message, loading: false });
     }
@@ -116,7 +152,7 @@ export default function LandlordWizard() {
   })();
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-14">
+    <main className="mx-auto max-w-2xl px-6 py-14" data-hydrated={hydrated ? "1" : undefined}>
       <p className="text-sm font-bold uppercase tracking-widest text-fox">NoticeFox for landlords</p>
       <h1 className="mt-2 text-3xl font-extrabold">Serve it right.</h1>
 
@@ -150,7 +186,7 @@ export default function LandlordWizard() {
         {step === "tenant" && <StepParty kind="tenant" next={next} back={back} />}
         {step === "landlord" && <StepParty kind="landlord" next={next} back={back} />}
         {step === "plan" && <Plan onPreview={getPreview} back={back} />}
-        {step === "preview" && <Preview back={back} />}
+        {step === "preview" && <Preview back={back} onCheckout={checkout} />}
       </div>
 
       <p className="mt-4 text-xs text-slate-400">
@@ -519,8 +555,14 @@ function FreeKitPanel() {
   );
 }
 
-function Preview({ back }: { back: () => void }) {
+function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => void }) {
   const w = useLandlordWizard();
+  const isKit = w.stateInfo?.weSend === false;
+  const product = w.stateInfo?.products[0];
+  const label = isKit
+    ? (w.donationCents > 0 ? `Email my free kit + chip in ${centsToUsd(w.donationCents)}` : "Email my free service kit")
+    : w.stateInfo?.multiStep ? `Start full service — ${product ? centsToUsd(product.priceCents) : "$34.99"}`
+    : `Send it certified — ${product ? centsToUsd(product.priceCents) : ""}`;
   return (
     <div>
       <p className="text-sm font-bold uppercase tracking-widest text-fox">Preview</p>
@@ -530,12 +572,22 @@ function Preview({ back }: { back: () => void }) {
         <iframe src={w.previewUrl} title="Notice preview"
           className="mt-5 h-[560px] w-full rounded-lg border border-slate-200" />
       )}
-      <button disabled title="Checkout arrives in the next build"
-        className="mt-6 w-full rounded-lg bg-fox py-3 font-semibold text-white opacity-50">
-        {w.stateInfo?.weSend === false
-          ? (w.donationCents > 0 ? `Download free kit + donate ${centsToUsd(w.donationCents)} (next build)` : "Download my free service kit (next build)")
-          : w.stateInfo?.multiStep ? "Start full service — $34.99 (next build)" : "Send it certified (next build)"}
+      {isKit && (
+        <label className="mt-5 block text-sm font-semibold">
+          Where should we email your kit?
+          <input value={w.feedbackEmail} onChange={(e) => w.set({ feedbackEmail: e.target.value })}
+            type="email" required placeholder="you@example.com" data-testid="kit-email"
+            className="mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm font-normal" />
+        </label>
+      )}
+      {w.quoteError && <p className="mt-3 text-sm text-red-600">{w.quoteError}</p>}
+      <button onClick={onCheckout} disabled={w.loading} data-testid="checkout"
+        className="mt-6 w-full rounded-lg bg-fox py-3 font-semibold text-white enabled:hover:bg-fox-dark disabled:opacity-40">
+        {w.loading ? "One moment…" : label}
       </button>
+      <p className="mt-2 text-center text-xs text-slate-500">
+        {isKit ? "The unwatermarked notice, service instructions and proof-of-service form arrive by email." : "Secure checkout. Nothing is mailed until payment clears."}
+      </p>
       <button onClick={back} className="mt-3 w-full rounded-lg border border-slate-300 py-2.5 font-semibold hover:border-fox">
         Edit my answers
       </button>

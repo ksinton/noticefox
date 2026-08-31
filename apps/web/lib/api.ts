@@ -57,3 +57,34 @@ export async function postFeedback(body: {
     body: JSON.stringify(body),
   }).catch(() => {});  // fire-and-forget; feedback must never block the flow
 }
+
+// ---- Checkout (credentials: "include" so the nf_test_mode cookie reaches the API in dev/test)
+export async function postCheckout(body: import("@noticefox/shared").CheckoutRequest): Promise<import("@noticefox/shared").CheckoutResponse> {
+  const r = await fetch(`${API}/v1/checkout`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const p = await r.json().catch(() => null);
+    throw new Error(p?.detail ?? `checkout failed: ${r.status}`);
+  }
+  return r.json();
+}
+
+export async function getCheckoutStatus(ref: string): Promise<import("@noticefox/shared").CheckoutStatusResponse> {
+  const r = await fetch(`${API}/v1/checkout/${encodeURIComponent(ref)}/status`, { cache: "no-store" });
+  if (!r.ok) throw new Error(`status failed: ${r.status}`);
+  return r.json();
+}
+
+export async function postSequenceConfirmation(token: string, stillUnpaid: boolean): Promise<{ ok: boolean; action?: string; detail?: string }> {
+  const r = await fetch(`${API}/v1/sequence-confirmations`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token, stillUnpaid }),
+  });
+  const j = await r.json().catch(() => ({}));
+  return r.ok ? j : { ok: false, detail: j?.detail ?? `failed: ${r.status}` };
+}

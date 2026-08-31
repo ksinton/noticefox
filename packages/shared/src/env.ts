@@ -20,5 +20,17 @@ export const envSchema = z.object({
   API_ORIGIN: z.string().default("http://localhost:4000"),
   LOOKUP_POLL_SECONDS: z.coerce.number().int().positive().default(60),
   PORT: z.coerce.number().int().positive().default(4000),
+
+  // ---- Provider adapters (architecture: real vs mock, selectable per env) ----
+  PAYMENTS_PROVIDER: z.enum(["stripe", "mock"]).default("mock"),
+  MAIL_PROVIDER: z.enum(["lob", "mock"]).default("mock"),
+  EMAIL_PROVIDER: z.enum(["resend", "mock"]).default("mock"),
+  /** When true, a request carrying cookie nf_test_mode=1 uses mock providers.
+   *  NEVER true in production. */
+  ALLOW_TEST_MODE_COOKIE: z.preprocess((v) => v === true || v === "true" || v === "1", z.boolean()).default(false),
+  EMAIL_FROM: z.string().default("NoticeFox <notices@noticefox.com>"),
+  OWNER_ALERT_EMAIL: z.string().default("kimsinton@gmail.com"),
+  /** Append-only transaction log directory (mount a Railway volume here). */
+  TXLOG_DIR: z.string().default("./txlog"),
 });
 export type Env = z.infer<typeof envSchema>;

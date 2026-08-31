@@ -27,6 +27,24 @@ Smoke test: `curl localhost:4000/v1/health` → `{"ok":true,"lookupVersion":1}` 
 
 `pnpm test` (Vitest). CI runs typecheck → migrate against a MariaDB service container → tests → builds on every push/PR to `main`/`develop`.
 
+**Browser tests (Cypress):** with the local stack running (`pnpm dev`), `pnpm --filter @noticefox/web test:e2e` (headless) or `test:e2e:open`. The specs set the `nf_test_mode=1` cookie, so every API call they trigger runs on the mock rails (see below) — no Stripe, no Lob, nothing mailed. First run downloads the Cypress binary.
+
+## Real vs mock providers (payments, mail, email)
+
+Three `.env` switches pick the adapter: `PAYMENTS_PROVIDER=stripe|mock`, `MAIL_PROVIDER=lob|mock`, `EMAIL_PROVIDER=resend|mock`. With mocks (the default, and what dev/CI use):
+
+- **payments/mock** — `POST /v1/checkout` returns a URL to *our* `/v1/mock/checkout/:ref` page instead of Stripe. Its "Pay (simulated)" button records the payment in `checkout_sessions`, runs the real fulfilment pipeline and redirects to `/checkout/success` exactly like Stripe would.
+- **mail/mock** — the finished, unwatermarked PDF is **emailed to the sender** with a "[TEST MODE] this letter would have been mailed" note, instead of going to Lob.
+- **email/mock** — emails are written to the `mock_outbox` table (read them in phpMyAdmin, or `GET /v1/mock/outbox?to=…` / `GET /v1/mock/outbox/:id`).
+
+Per-request override for tests: when `ALLOW_TEST_MODE_COOKIE=true`, any request carrying the cookie `nf_test_mode=1` uses the mocks even if the env says stripe/lob/resend. `GET /v1/test-mode` sets the cookie for you. The API refuses to boot with that flag on in production. Test-mode orders are flagged `test_mode=1` on `checkout_sessions` and `letters`.
+
+Real keys: `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` (webhook → `POST /v1/webhooks/stripe`, event `checkout.session.completed`), `LOB_API_KEY`, `RESEND_API_KEY` + `EMAIL_FROM` (verified sending domain).
+
+## Transaction log (second source of truth)
+
+Every external side effect — checkout creation, payment webhook, mail dispatch, email, and the fulfilment run as a whole — is bracketed in `TXLOG_DIR/txlog-YYYY-MM-DD.jsonl`: a `start` line is fsync'd *before* the call and an `end` line (ok/error) *after*. A `start` with no `end` means the process died mid-call — that's the replay list for later. In production mount a Railway volume at `TXLOG_DIR`. Replay tooling is deliberately not built yet.
+
 ## Branches & deployment (Railway)
 
 - `develop` → Railway **dev** environment (Stripe/Lob test keys, synthetic data).

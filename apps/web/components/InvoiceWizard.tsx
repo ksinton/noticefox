@@ -2,11 +2,11 @@
 // The unpaid-invoice flow. Entered from /wizard/invoice/ (no "situation"
 // question — the landing page already answered it). Browser Back = previous
 // step via history.pushState/popstate.
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useState } from "react";
 import Link from "next/link";
 import { US_STATES, centsToUsd } from "@noticefox/shared";
 import type { EscalationIntent } from "@noticefox/shared";
-import { postQuote, postPreview } from "@/lib/api";
+import { postQuote, postPreview, postCheckout } from "@/lib/api";
 import {
   useWizard, amountToCents, partyComplete,
   INVOICE_STEPS, FULL_SEQUENCE, type PartyDraft,
@@ -41,6 +41,10 @@ export default function InvoiceWizard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // E2E hook: React has attached handlers (Next dev hydrates after "load").
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
+
   const advance = useCallback((toIdx: number) => {
     history.pushState({ ...(history.state ?? {}), nfIdx: toIdx }, "");
     useWizard.getState().goto(toIdx);
@@ -66,26 +70,46 @@ export default function InvoiceWizard() {
     }
   }
 
-  async function getPreview() {
+  function buildFacts(): import("@noticefox/shared").PreviewRequest | null {
     const amountCents = amountToCents(w.amountDollars);
-    if (!amountCents) return;
+    if (!amountCents) return null;
+    return {
+      noticeTypeSlug: w.noticeTypeSlug,
+      stateCode: w.stateCode,
+      amountCents,
+      description: w.description,
+      dueDate: w.dueDate,
+      ...(w.invoiceRef ? { invoiceRef: w.invoiceRef } : {}),
+      sender: toParty(w.sender),
+      recipient: toParty(w.recipient),
+      escalation: { intent: w.escalationIntent, attested: w.escalationAttested },
+      firstParty: true,
+    };
+  }
+
+  async function getPreview() {
+    const facts = buildFacts();
+    if (!facts) return;
     w.set({ loading: true, quoteError: null });
     try {
-      const blob = await postPreview({
-        noticeTypeSlug: w.noticeTypeSlug,
-        stateCode: w.stateCode,
-        amountCents,
-        description: w.description,
-        dueDate: w.dueDate,
-        ...(w.invoiceRef ? { invoiceRef: w.invoiceRef } : {}),
-        sender: toParty(w.sender),
-        recipient: toParty(w.recipient),
-        escalation: { intent: w.escalationIntent, attested: w.escalationAttested },
-        firstParty: true,
-      });
+      const blob = await postPreview(facts);
       if (w.previewUrl) URL.revokeObjectURL(w.previewUrl);
       w.set({ previewUrl: URL.createObjectURL(blob), loading: false });
       advance(FULL_SEQUENCE.indexOf("preview"));
+    } catch (e) {
+      w.set({ quoteError: (e as Error).message, loading: false });
+    }
+  }
+
+  // Preview -> checkout. The API re-prices from the rule; we only say which product.
+  async function checkout() {
+    const facts = buildFacts();
+    if (!facts) return;
+    w.set({ loading: true, quoteError: null });
+    try {
+      const res = await postCheckout({ productSlug: w.productSlug, draft: { kind: "invoice", facts } });
+      if (res.url) { window.location.assign(res.url); return; }
+      window.location.assign(`/checkout/success?ref=${encodeURIComponent(res.ref)}`);
     } catch (e) {
       w.set({ quoteError: (e as Error).message, loading: false });
     }
@@ -119,7 +143,7 @@ export default function InvoiceWizard() {
   })();
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-14">
+    <main className="mx-auto max-w-2xl px-6 py-14" data-hydrated={hydrated ? "1" : undefined}>
       <p className="text-sm font-bold uppercase tracking-widest text-fox">NoticeFox</p>
       <h1 className="mt-2 text-3xl font-extrabold">Let’s get you paid.</h1>
 
@@ -156,7 +180,7 @@ export default function InvoiceWizard() {
         {step === "plan" && <LetterPlan next={next} back={back} />}
         {step === "recipient" && <StepParty kind="recipient" next={next} back={back} />}
         {step === "sender" && <StepParty kind="sender" next={getPreview} back={back} />}
-        {step === "preview" && <Preview back={back} />}
+        {step === "preview" && <Preview back={back} onCheckout={checkout} />}
       </div>
 
       {questionIdx >= 0 && (
@@ -455,8 +479,9 @@ function StepParty({ kind, next, back }: { kind: "recipient" | "sender"; next: (
   );
 }
 
-function Preview({ back }: { back: () => void }) {
+function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => void }) {
   const w = useWizard();
+  const product = w.quote?.products.find((p) => p.slug === w.productSlug) ?? w.quote?.products[0];
   return (
     <div>
       <p className="text-sm font-bold uppercase tracking-widest text-fox">Preview</p>
@@ -468,10 +493,12 @@ function Preview({ back }: { back: () => void }) {
         <iframe src={w.previewUrl} title="Letter preview"
           className="mt-5 h-[560px] w-full rounded-lg border border-slate-200" />
       )}
-      <button disabled title="Checkout arrives in the next build"
-        className="mt-6 w-full rounded-lg bg-fox py-3 font-semibold text-white opacity-50">
-        Send it certified — $19.99 (next build)
+      {w.quoteError && <p className="mt-3 text-sm text-red-600">{w.quoteError}</p>}
+      <button onClick={onCheckout} disabled={w.loading || !product} data-testid="checkout"
+        className="mt-6 w-full rounded-lg bg-fox py-3 font-semibold text-white enabled:hover:bg-fox-dark disabled:opacity-40">
+        {w.loading ? "Taking you to checkout…" : `Send it certified — ${product ? centsToUsd(product.priceCents) : ""}`}
       </button>
+      <p className="mt-2 text-center text-xs text-slate-500">Secure checkout. Nothing is mailed until payment clears.</p>
       <button onClick={back} className="mt-3 w-full rounded-lg border border-slate-300 py-2.5 font-semibold hover:border-fox">
         Edit my answers
       </button>

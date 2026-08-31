@@ -1,6 +1,6 @@
 # NoticeFox — System Architecture
 
-*v1.2 · Aug 27, 2026 · Status: approved decisions locked; ready to scaffold*
+*v1.3 · Aug 31, 2026 · Status: checkout + provider adapters implemented (§8–9, §13)*
 *Stack: MariaDB (InnoDB) + phpMyAdmin (last resort) · Next.js static-export SPA (TS + Tailwind + Zustand-when-needed) · Fastify API (TS, no ORM, no GraphQL) · Admin console · pnpm monorepo · magic-link auth · Vitest (Jest-compatible) · GitHub Actions → Railway CI/CD · dev + prod environments on separate branches.*
 *v1.1 changes: all ENUMs replaced with lookup tables · admin console specified · full screen inventory · testing strategy · CI/CD + dev/prod environments from day one.*
 
@@ -174,9 +174,15 @@ webhook_failures (id, source_id→lu_event_sources, payload_json, error, retried
 
 Loads every `lu_*` table into typed O(1) maps at boot: `lookups.stateByCode('TX')`, `lookups.name('letter_status', 4)`, `lookups.rule(stateId, noticeTypeId)`. Polls `lu_meta.version` every 60s and atomically swaps on change; `POST /v1/admin/reload-lookups` forces it. Admin lookup edits go through the API (audited, version-bumped) — a phpMyAdmin edit is still caught by the poll. Injected into services; tests stub it with fixtures.
 
-## 8. Payments (Stripe)
+## 8. Payments (Stripe) & the checkout pipeline
 
 Checkout Sessions for letters and credit packs; webhooks are the source of truth (idempotent on `stripe_ref`); account auto-created on `checkout.session.completed` with a magic-link welcome email. Refunds only via the admin console (§11). No card data on our servers.
+
+**Implemented pipeline (`services/fulfillment.ts`):** `POST /v1/checkout` stores the complete wizard draft in `checkout_sessions.draft_json` (product re-derived from the state rule; client prices are never trusted) → provider checkout → `pending → paid` (webhook or mock pay page; conditional UPDATE so duplicates are no-ops) → `paid → fulfilling → fulfilled` in one claim: upsert user, encrypted parties, letter, ledger (`payment` in / `letter_charge` out), render final PDF, dispatch mail, receipt email. Multi-step states schedule the whole sequence (§9) and run day-0 steps immediately. Free prep kits skip payment (`payment_provider=free`) and email notice + service instructions + proof-of-service form. Any failure after payment → `failed`, compensating refund via the provider, ledger `refund` row, owner alert email.
+
+**Provider adapters (`providers/`):** `PaymentsProvider` (Stripe | mock), `MailProvider` (Lob | mock = PDF emailed to sender), `EmailProvider` (Resend | mock = `mock_outbox` table). Selected by env; overridable per request by cookie `nf_test_mode=1` when `ALLOW_TEST_MODE_COOKIE=true` (dev/CI only — boot refuses it in production). Cypress specs use the cookie so the full browser flow runs without touching Stripe/Lob.
+
+**Transaction log (`services/txlog.ts`):** append-only JSONL, one file per UTC day in `TXLOG_DIR`, fsync'd `start` before and `end` after every external call and every fulfilment run. Second source of truth independent of MariaDB; unmatched `start` lines are the replay candidates (replay tooling deferred).
 
 ## 9. Letter pipeline (Lob) & evidence packs
 
@@ -224,7 +230,7 @@ AD1 Login (magic link + TOTP) · AD2 Metrics dashboard · AD3 Users list/search 
 
 - **Unit (the bulk):** services with the DB behind a driver-level fake and the lookup registry stubbed with fixtures. Mandatory suites: **ledger invariants** (balance_after chain, no negative sends, idempotent webhooks, compensating refunds), **pricing**, **notice rules engine** (state × type → method/deadline; every seeded state asserted), **affidavit generation**, zod schema round-trips.
 - **Integration:** Fastify routes against a real MariaDB in Docker (spun up in CI as a service container), covering auth flows, transaction rollback on Lob failure, webhook idempotency (delivering the same Stripe event twice), and admin authz (customer token must 403 on `/v1/admin/*`).
-- **E2E (thin, later in week 3):** Playwright — one happy path (wizard → pay with Stripe test card → letter queued) and one admin path (refund).
+- **E2E (Cypress, `apps/web/cypress`):** browser specs run against the local stack with the `nf_test_mode` cookie: invoice wizard → mock checkout → fulfilment → receipt in `mock_outbox`; California free kit. Add one Stripe-test-card path once keys exist.
 - **Coverage gates in CI:** `services/` ≥ 90%, overall ≥ 75%. Ledger and rules files at 100% branch or the build fails.
 
 ## 14. Security & compliance

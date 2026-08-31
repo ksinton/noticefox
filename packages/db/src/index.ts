@@ -57,3 +57,11 @@ export async function withTransaction<T>(fn: (conn: PoolConnection) => Promise<T
 
 // Re-export driver types so consumers never import mysql2 directly.
 export type { RowDataPacket, ResultSetHeader, PoolConnection } from "mysql2/promise";
+
+/** JSON columns come back as parsed objects from mysql2 (MariaDB 10.5+ flags
+ *  them) but as strings from older servers/tests. Accept both. */
+export function asJson<T>(v: unknown): T | null {
+  if (v == null) return null;
+  if (typeof v === "string") return v === "" ? null : (JSON.parse(v) as T);
+  return v as T;
+}

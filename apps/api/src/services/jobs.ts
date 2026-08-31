@@ -2,11 +2,11 @@
 // Jobs live in scheduled_jobs; the worker claims due rows with
 // SELECT ... FOR UPDATE SKIP LOCKED, so multiple API instances are safe.
 import { createHash, randomBytes } from "node:crypto";
-import { query, exec, withTransaction, type RowDataPacket } from "@noticefox/db";
+import { query, exec, withTransaction, asJson, type RowDataPacket } from "@noticefox/db";
 
 export interface JobRow extends RowDataPacket {
   id: number; kind_id: number; status_id: number; letter_id: number | null;
-  run_at: Date; payload_json: string | null; attempts: number;
+  run_at: Date; payload_json: string | object | null; attempts: number;
 }
 
 export type JobProcessor = (job: JobRow) => Promise<void>;
@@ -80,32 +80,7 @@ export function startJobWorker(intervalSeconds = 60): void {
 }
 export function stopJobWorker(): void { if (timer) clearInterval(timer); timer = null; }
 
-// ---- Default processors (real Lob dispatch lands with the send build) ----
-registerProcessor("send_confirmation_request", async (job) => {
-  // Placeholder until Resend email lands: mark the ask as requested and log an
-  // event. The real processor emails (later SMS) the landlord two buttons:
-  // "Still unpaid — send the final notice" / "They paid — stop everything."
-  const payload = job.payload_json ? JSON.parse(job.payload_json) as { jobId?: number } : {};
-  if (payload.jobId) {
-    await exec("UPDATE sequence_confirmations SET requested_at = NOW(3) WHERE job_id = ?", [payload.jobId]);
-  }
-  if (job.letter_id) {
-    await exec(
-      "INSERT INTO letter_events (letter_id, status_id, source_id, payload_json, occurred_at) VALUES (?, 3, 2, JSON_OBJECT('event','confirmation_requested'), NOW(3))",
-      [job.letter_id],
-    );
-  }
-});
-
-registerProcessor("sequence_step", async (job) => {
-  // Placeholder until Lob dispatch exists: record the step in letter_events so
-  // the timeline shows the sequence advancing; throws nothing = success.
-  if (!job.letter_id) return;
-  await exec(
-    "INSERT INTO letter_events (letter_id, status_id, source_id, payload_json, occurred_at) VALUES (?, 3, 2, ?, NOW(3))",
-    [job.letter_id, job.payload_json],
-  );
-});
+// Processors are registered from services/sequenceProcessors.ts at boot.
 
 // ---- Sequence planner: rule.sequence_json -> scheduled jobs ----
 export interface SequenceStep {

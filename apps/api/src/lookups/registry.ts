@@ -13,7 +13,7 @@ interface RuleRow extends RowDataPacket {
   min_notice_days: number; statute_cite: string | null; template_slug: string; notes: string | null;
   display_name: string | null; excludes_weekends_holidays: number; lease_can_modify: number; we_send: number;
   mail_buffer_days: number; cure_right: number; reviewed: number;
-  sequence_json: string | null;
+  sequence_json: string | object | null;
 }
 interface MetaRow extends RowDataPacket { version: number; }
 
