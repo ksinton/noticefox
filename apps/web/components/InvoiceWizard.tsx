@@ -136,9 +136,9 @@ export default function InvoiceWizard() {
                 title={clickable ? `Go to ${STEP_LABELS[s]}` : undefined}
                 className={`w-full rounded-full py-1 text-center text-xs font-semibold ${
                   current ? "bg-fox-light text-fox-dark"
+                  : !clickable ? "bg-slate-200 text-slate-400"
                   : complete ? "bg-fox text-white hover:bg-fox-dark cursor-pointer"
-                  : clickable ? "bg-slate-300 text-slate-600 hover:bg-fox-light cursor-pointer"
-                  : "bg-slate-200 text-slate-400"}`}
+                  : "bg-slate-300 text-slate-600 hover:bg-fox-light cursor-pointer"}`}
               >
                 {STEP_LABELS[s]}
               </button>
@@ -147,7 +147,7 @@ export default function InvoiceWizard() {
         })}
       </ol>
 
-      <div className="mt-8 rounded-xl border border-slate-200 bg-white p-8">
+      <div id="wizard-panel" className="mt-8 rounded-xl border border-slate-200 bg-white p-8">
         {step === "state" && <StepState next={next} />}
         {step === "amount" && <StepAmount next={next} back={back} />}
         {step === "timeline" && <StepTimeline next={next} back={back} />}
@@ -174,6 +174,19 @@ export default function InvoiceWizard() {
   );
 }
 
+
+/** Native HTML5 constraint validation across the current step's fields.
+ *  Shows the browser's own message on the first invalid field. */
+function validatePanel(): boolean {
+  const panel = document.getElementById("wizard-panel");
+  if (!panel) return true;
+  const fields = panel.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea");
+  for (const f of fields) {
+    if (!f.checkValidity()) { f.reportValidity(); return false; }
+  }
+  return true;
+}
+
 function toParty(p: PartyDraft) {
   return {
     name: p.name.trim(), addrLine1: p.addrLine1.trim(),
@@ -193,7 +206,7 @@ function NavButtons({ canNext, onNext, onBack, nextLabel = "Continue" }: {
           Back
         </button>
       ) : <span />}
-      <button onClick={onNext} disabled={!canNext || loading}
+      <button onClick={() => { if (validatePanel()) onNext(); }} disabled={!canNext || loading}
         className="rounded-lg bg-fox px-6 py-2.5 font-semibold text-white enabled:hover:bg-fox-dark disabled:opacity-40">
         {loading ? "Working…" : nextLabel}
       </button>
@@ -221,7 +234,7 @@ function StepState({ next }: { next: () => void }) {
       </div>
       <h2 className="text-xl font-bold">Where does the other party live or do business?</h2>
       <p className="mt-1 text-sm text-slate-500">Their state decides the rules your letter must follow.</p>
-      <select value={w.stateCode} onChange={(e) => w.set({ stateCode: e.target.value })}
+      <select required value={w.stateCode} onChange={(e) => w.set({ stateCode: e.target.value })}
         className="mt-5 w-full rounded-lg border border-slate-300 p-3">
         <option value="">Select a state…</option>
         {US_STATES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
@@ -239,12 +252,12 @@ function StepAmount({ next, back }: { next: () => void; back: () => void }) {
       <h2 className="text-xl font-bold">How much are you owed?</h2>
       <div className="mt-5 flex items-center gap-2">
         <span className="text-2xl font-bold text-slate-400">$</span>
-        <input inputMode="decimal" placeholder="3,200.00" value={w.amountDollars}
+        <input inputMode="decimal" placeholder="3,200.00" required pattern="[0-9,]+(\.[0-9]{1,2})?" title="Enter a dollar amount like 3,200.00" value={w.amountDollars}
           onChange={(e) => w.set({ amountDollars: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3 text-lg" />
       </div>
       <label className="mt-5 block text-sm font-semibold">What was it for?</label>
-      <input placeholder="Website design work, March invoice" value={w.description}
+      <input placeholder="Website design work, March invoice" required minLength={3} title="Tell us what the money was for" value={w.description}
         onChange={(e) => w.set({ description: e.target.value })}
         className="mt-2 w-full rounded-lg border border-slate-300 p-3" />
       {w.amountDollars && cents === null && <p className="mt-2 text-sm text-red-600">Enter a valid dollar amount.</p>}
@@ -258,7 +271,7 @@ function StepTimeline({ next, back }: { next: () => void; back: () => void }) {
   return (
     <div>
       <h2 className="text-xl font-bold">When was payment due?</h2>
-      <input type="date" value={w.dueDate} onChange={(e) => w.set({ dueDate: e.target.value })}
+      <input type="date" required value={w.dueDate} onChange={(e) => w.set({ dueDate: e.target.value })}
         className="mt-5 w-full rounded-lg border border-slate-300 p-3" />
       <label className="mt-5 block text-sm font-semibold">
         Invoice or reference number <span className="font-normal text-slate-400">(optional)</span>
@@ -417,21 +430,21 @@ function StepParty({ kind, next, back }: { kind: "recipient" | "sender"; next: (
         <input placeholder={kind === "recipient" ? "Their name or business name" : "Your full name or business name"}
           value={p.name} onChange={(e) => set({ name: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3" />
-        <input placeholder="Street address" value={p.addrLine1}
+        <input placeholder="Street address" required minLength={3} value={p.addrLine1}
           onChange={(e) => set({ addrLine1: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3" />
         <input placeholder="Apt, suite, unit (optional)" value={p.addrLine2}
           onChange={(e) => set({ addrLine2: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3" />
         <div className="flex gap-3">
-          <input placeholder="City" value={p.city} onChange={(e) => set({ city: e.target.value })}
+          <input placeholder="City" required minLength={2} value={p.city} onChange={(e) => set({ city: e.target.value })}
             className="w-1/2 rounded-lg border border-slate-300 p-3" />
-          <select value={p.stateCode} onChange={(e) => set({ stateCode: e.target.value })}
+          <select required value={p.stateCode} onChange={(e) => set({ stateCode: e.target.value })}
             className="w-1/4 rounded-lg border border-slate-300 p-3">
             <option value="">State</option>
             {US_STATES.map((s) => <option key={s.code} value={s.code}>{s.code}</option>)}
           </select>
-          <input placeholder="ZIP" value={p.zip} onChange={(e) => set({ zip: e.target.value })}
+          <input placeholder="ZIP" required pattern="\d{5}(-\d{4})?" inputMode="numeric" title="Enter a 5-digit ZIP code (or ZIP+4)" value={p.zip} onChange={(e) => set({ zip: e.target.value })}
             className="w-1/4 rounded-lg border border-slate-300 p-3" />
         </div>
       </div>

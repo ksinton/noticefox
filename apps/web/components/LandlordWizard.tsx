@@ -130,9 +130,9 @@ export default function LandlordWizard() {
               <button onClick={() => clickable && advance(i)} disabled={!clickable}
                 className={`w-full rounded-full py-1 text-center text-xs font-semibold ${
                   current ? "bg-fox-light text-fox-dark"
+                  : !clickable ? "bg-slate-200 text-slate-400"
                   : complete ? "bg-fox text-white hover:bg-fox-dark cursor-pointer"
-                  : clickable ? "bg-slate-300 text-slate-600 hover:bg-fox-light cursor-pointer"
-                  : "bg-slate-200 text-slate-400"}`}>
+                  : "bg-slate-300 text-slate-600 hover:bg-fox-light cursor-pointer"}`}>
                 {STEP_LABELS[s]}
               </button>
             </li>
@@ -140,7 +140,7 @@ export default function LandlordWizard() {
         })}
       </ol>
 
-      <div className="mt-8 rounded-xl border border-slate-200 bg-white p-8">
+      <div id="wizard-panel" className="mt-8 rounded-xl border border-slate-200 bg-white p-8">
         {step === "state" && <StepState pickState={pickState} next={next} />}
         {step === "rent" && <StepRent next={next} back={back} />}
         {step === "property" && <StepProperty next={next} back={back} needCounty={extras.county} />}
@@ -162,6 +162,19 @@ export default function LandlordWizard() {
       </p>
     </main>
   );
+}
+
+
+/** Native HTML5 constraint validation across the current step's fields.
+ *  Shows the browser's own message on the first invalid field. */
+function validatePanel(): boolean {
+  const panel = document.getElementById("wizard-panel");
+  if (!panel) return true;
+  const fields = panel.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea");
+  for (const f of fields) {
+    if (!f.checkValidity()) { f.reportValidity(); return false; }
+  }
+  return true;
 }
 
 function toParty(p: PartyDraft) {
@@ -186,7 +199,7 @@ function Nav({ canNext, onNext, onBack, nextLabel = "Continue" }: {
       {onBack ? (
         <button onClick={onBack} className="rounded-lg border border-slate-300 px-5 py-2.5 font-semibold hover:border-fox">Back</button>
       ) : <span />}
-      <button onClick={onNext} disabled={!canNext || loading}
+      <button onClick={() => { if (validatePanel()) onNext(); }} disabled={!canNext || loading}
         className="rounded-lg bg-fox px-6 py-2.5 font-semibold text-white enabled:hover:bg-fox-dark disabled:opacity-40">
         {loading ? "Working…" : nextLabel}
       </button>
@@ -203,7 +216,7 @@ function StepState({ pickState, next }: { pickState: (c: string) => void; next: 
     <div>
       <h2 className="text-xl font-bold">Where is the rental property?</h2>
       <p className="mt-1 text-sm text-slate-500">Every state has its own notice rules — this decides everything that follows.</p>
-      <select value={w.stateCode} onChange={(e) => void pickState(e.target.value)}
+      <select required value={w.stateCode} onChange={(e) => void pickState(e.target.value)}
         className="mt-5 w-full rounded-lg border border-slate-300 p-3">
         <option value="">Select the property’s state…</option>
         {US_STATES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
@@ -288,7 +301,7 @@ function StepRent({ next, back }: { next: () => void; back: () => void }) {
       <h2 className="text-xl font-bold">How much rent is owed?</h2>
       <div className="mt-5 flex items-center gap-2">
         <span className="text-2xl font-bold text-slate-400">$</span>
-        <input inputMode="decimal" placeholder="1,850.00" value={w.rentDollars}
+        <input inputMode="decimal" placeholder="1,850.00" required pattern="[0-9,]+(\.[0-9]{1,2})?" title="Enter a dollar amount like 1,850.00" value={w.rentDollars}
           onChange={(e) => w.set({ rentDollars: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3 text-lg" />
       </div>
@@ -298,7 +311,7 @@ function StepRent({ next, back }: { next: () => void; back: () => void }) {
         </p>
       )}
       <label className="mt-5 block text-sm font-semibold">For which rental period?</label>
-      <input placeholder="August 2026" value={w.rentPeriod}
+      <input placeholder="August 2026" required minLength={3} title="e.g. August 2026" value={w.rentPeriod}
         onChange={(e) => w.set({ rentPeriod: e.target.value })}
         className="mt-2 w-full rounded-lg border border-slate-300 p-3" />
       <Nav canNext={cents !== null && w.rentPeriod.trim().length > 2} onNext={next} onBack={back} />
@@ -314,20 +327,20 @@ function StepProperty({ next, back, needCounty }: { next: () => void; back: () =
     <div>
       <h2 className="text-xl font-bold">The rental property address</h2>
       <div className="mt-5 space-y-3">
-        <input placeholder="Street address" value={w.propAddrLine1}
+        <input placeholder="Street address" required minLength={3} value={w.propAddrLine1}
           onChange={(e) => w.set({ propAddrLine1: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3" />
         <input placeholder="Unit (optional)" value={w.propAddrLine2}
           onChange={(e) => w.set({ propAddrLine2: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3" />
         <div className="flex gap-3">
-          <input placeholder="City" value={w.propCity} onChange={(e) => w.set({ propCity: e.target.value })}
+          <input placeholder="City" required minLength={2} value={w.propCity} onChange={(e) => w.set({ propCity: e.target.value })}
             className="w-2/3 rounded-lg border border-slate-300 p-3" />
-          <input placeholder="ZIP" value={w.propZip} onChange={(e) => w.set({ propZip: e.target.value })}
+          <input placeholder="ZIP" required pattern="\d{5}(-\d{4})?" inputMode="numeric" title="Enter a 5-digit ZIP code (or ZIP+4)" value={w.propZip} onChange={(e) => w.set({ propZip: e.target.value })}
             className="w-1/3 rounded-lg border border-slate-300 p-3" />
         </div>
         {needCounty && (
-          <input placeholder="County (required on Florida notices)" value={w.propCounty}
+          <input placeholder="County (required on Florida notices)" required minLength={2} value={w.propCounty}
             onChange={(e) => w.set({ propCounty: e.target.value })}
             className="w-full rounded-lg border border-slate-300 p-3" />
         )}
@@ -350,7 +363,7 @@ function StepExtras({ next, back, showLease, showPayee }: {
           <label className="block text-sm font-semibold">
             Does your lease set its own notice period? <span className="font-normal text-slate-400">(Texas leases may shorten or lengthen the 3 days — leave blank to use the standard 3)</span>
           </label>
-          <input inputMode="numeric" placeholder="3" value={w.leaseNoticeDays}
+          <input inputMode="numeric" placeholder="3" pattern="[0-9]*" min={1} max={60} title="Number of days set by your lease" value={w.leaseNoticeDays}
             onChange={(e) => w.set({ leaseNoticeDays: e.target.value.replace(/\D/g, "") })}
             className="mt-2 w-24 rounded-lg border border-slate-300 p-3" />
         </div>
@@ -360,10 +373,10 @@ function StepExtras({ next, back, showLease, showPayee }: {
           <p className="text-sm text-slate-600">
             California requires the notice to say exactly where, when, and how the tenant can pay.
           </p>
-          <input placeholder="Your phone number (appears on the notice)" value={w.landlordPhone}
+          <input placeholder="Your phone number (appears on the notice)" type="tel" required pattern="[0-9()+.\-\s]{7,}" title="Enter a phone number with at least 7 digits" value={w.landlordPhone}
             onChange={(e) => w.set({ landlordPhone: e.target.value })}
             className="w-full rounded-lg border border-slate-300 p-3" />
-          <input placeholder="Payment hours, e.g. Mon–Fri 9:00am–5:00pm" value={w.paymentHours}
+          <input placeholder="Payment hours, e.g. Mon–Fri 9:00am–5:00pm" required minLength={3} value={w.paymentHours}
             onChange={(e) => w.set({ paymentHours: e.target.value })}
             className="w-full rounded-lg border border-slate-300 p-3" />
         </div>
@@ -387,21 +400,21 @@ function StepParty({ kind, next, back }: { kind: "tenant" | "landlord"; next: ()
         <input placeholder={kind === "tenant" ? "Tenant’s full name(s)" : "Your name or company"}
           value={p.name} onChange={(e) => set({ name: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3" />
-        <input placeholder="Street address" value={p.addrLine1}
+        <input placeholder="Street address" required minLength={3} value={p.addrLine1}
           onChange={(e) => set({ addrLine1: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3" />
         <input placeholder="Apt, suite, unit (optional)" value={p.addrLine2}
           onChange={(e) => set({ addrLine2: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3" />
         <div className="flex gap-3">
-          <input placeholder="City" value={p.city} onChange={(e) => set({ city: e.target.value })}
+          <input placeholder="City" required minLength={2} value={p.city} onChange={(e) => set({ city: e.target.value })}
             className="w-1/2 rounded-lg border border-slate-300 p-3" />
-          <select value={p.stateCode} onChange={(e) => set({ stateCode: e.target.value })}
+          <select required value={p.stateCode} onChange={(e) => set({ stateCode: e.target.value })}
             className="w-1/4 rounded-lg border border-slate-300 p-3">
             <option value="">State</option>
             {US_STATES.map((s) => <option key={s.code} value={s.code}>{s.code}</option>)}
           </select>
-          <input placeholder="ZIP" value={p.zip} onChange={(e) => set({ zip: e.target.value })}
+          <input placeholder="ZIP" required pattern="\d{5}(-\d{4})?" inputMode="numeric" title="Enter a 5-digit ZIP code (or ZIP+4)" value={p.zip} onChange={(e) => set({ zip: e.target.value })}
             className="w-1/4 rounded-lg border border-slate-300 p-3" />
         </div>
       </div>
@@ -499,7 +512,7 @@ function FreeKitPanel() {
           placeholder="e.g. serve it for me, remind me of my filing deadline, report to rent bureaus…"
           className="mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm" rows={2} />
         <input value={w.feedbackEmail} onChange={(e) => w.set({ feedbackEmail: e.target.value })}
-          placeholder="Email (optional — so we can tell you when it exists)"
+          placeholder="Email (optional — so we can tell you when it exists)" type="email"
           className="mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm" />
       </div>
     </div>

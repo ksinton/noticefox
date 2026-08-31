@@ -1,3 +1,18 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Native HTML5 validation feedback: red border once the user has typed
+   something invalid (untouched/empty fields stay neutral). */
+#wizard-panel input:not(:placeholder-shown):invalid,
+#wizard-panel textarea:not(:placeholder-shown):invalid {
+  border-color: #f87171;
+  box-shadow: 0 0 0 1px #f87171;
+}
+#wizard-panel input:not(:placeholder-shown):valid:not([type="checkbox"]):not([type="radio"]) {
+  border-color: #86efac;
+}
+#wizard-panel input:not(:placeholder-shown):invalid:focus,
+#wizard-panel textarea:not(:placeholder-shown):invalid:focus {
+  outline-color: #f87171;
+}
