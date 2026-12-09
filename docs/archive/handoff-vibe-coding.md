@@ -1,3 +1,5 @@
+> **Archived 2026-12-09.** Superseded by `CLAUDE.md` at the repo root, which now carries build status and working rules. Kept for the record.
+
 # Handoff Brief — Software Build (NoticeFox MVP)
 
 > **Status update:** the software build happens in the ORIGINAL research chat (full context). This brief stays as the canonical summary of build decisions for any other session. Name is final: **NoticeFox / noticefox.com** (registered). The authoritative technical spec is `claude/architecture.md` (v1.2) — it supersedes the stack suggestions below. The live spec in the repo is `docs/ARCHITECTURE.md` (v1.3).

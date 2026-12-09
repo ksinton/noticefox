@@ -1,6 +1,6 @@
 > **Snapshot note (backup copy).** This is the v1.2 architecture doc as approved in the
 > Claude project on Aug 27, 2026. The **living** version is `docs/ARCHITECTURE.md` in this
-> repo (v1.3+), which supersedes it. Kept here so the project's decision record is complete.
+> repo (v1.3+), which supersedes it. Kept here so the decision record is complete.
 
 # NoticeFox — System Architecture
 

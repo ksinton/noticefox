@@ -1,12 +1,12 @@
 # NoticeFox
 
-Court-ready legal notices as a service — the action layer for legal & administrative tasks in the AI era. See `docs/ARCHITECTURE.md` (v1.2) for the full spec.
+Court-ready legal notices as a service — the action layer for legal & administrative tasks in the AI era. Start with [`CLAUDE.md`](CLAUDE.md) for current status and working rules; `docs/ARCHITECTURE.md` is the full spec.
 
 ## Layout
 
 pnpm monorepo: `apps/web` (customer SPA, Next static export) · `apps/admin` (admin console) · `apps/api` (Fastify: REST + MCP) · `packages/shared` (types/schemas) · `packages/db` (migrations + query helper).
 
-Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) is the living technical spec. [`docs/research/`](docs/research/README.md) holds the business plan, market research, 51-state landlord notice rules and investor deck — the planning archive behind the build.
+Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) is the living technical spec; superseded versions are in `docs/archive/`. Business plan, market research, the 51-state landlord notice research, brand and investor material live outside this repo in the sibling folder `../noticefox-research/`.
 
 ## Local development
 
