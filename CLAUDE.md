@@ -10,7 +10,7 @@ demand letters and landlord pay-or-quit notices, generated per state, mailed cer
 through a print partner, with proof. One engine, three doors: web wizard (built), MCP
 server (not built), SMS bot (not built), plus an admin console (placeholder only).
 
-## Status — last updated 2026-12-09
+## Status — last updated 2026-12-20
 
 **Full plan-vs-built checklist: [`STATUS.md`](STATUS.md).** Read it before picking up work,
 and tick items there (with the date) whenever something moves. The summary below is short;
@@ -23,12 +23,11 @@ dispatch, receipt) · free prep kits for prepare-only states · multi-step seque
 confirmation gate (Iowa) · provider adapters with mock mode · transaction log · 7 Vitest
 files in `apps/api/test` · 2 Cypress specs.
 
-**In flight, uncommitted in the working tree** (not written by the session that created this
-file; do not discard, ask Kim before committing): previews switched to **unwatermarked**
-with Download + a full-size `PreviewModal` (`apps/web/components/PreviewModal.tsx`, both
-wizards, `preview.ts`, `routes/previews.ts`, both Cypress specs). This is a product
-decision ("sell the certified mailing and proof, not the PDF") that the research side has
-not recorded yet: the investor deck still says "watermarked".
+**Planned next (Dec 20 2026): cease and desist letter types**, one combined launch: debt-collector
+stop letter, harassment and threats letter (with free contact log and protective-order kit),
+CA/MA/TX pre-suit notices, attorney referral page, and a required "not legal advice"
+checkbox on every order. Spec and build order: `docs/ARCHITECTURE.md` §18; checklist:
+`STATUS.md` §8. Unwatermarked previews were committed in `2677245`.
 
 **Not built:** magic-link auth + customer dashboard · admin console (login page is a
 placeholder) · MCP endpoint · SMS bot · evidence packs + R2 storage · Lob/Stripe webhook
@@ -36,7 +35,7 @@ handling beyond `checkout.session.completed` · credit packs at checkout · txlo
 (deliberately deferred) · SEO state pages · Railway deploy · GitHub remote (none configured
 as of this date; check `git remote -v`).
 
-**Next up, in order:** real Stripe/Lob/Resend test keys and a Railway dev environment →
+**Next up, in order:** C&D foundations (STATUS.md §8) → real Stripe/Lob/Resend test keys and a Railway dev environment →
 auth + dashboard → admin core (refund, redispatch, audit) → Lob tracking webhooks +
 evidence packs → MCP.
 
@@ -121,7 +120,10 @@ The reasoning is in `../noticefox-research/CLAUDE.md`. Do not loosen any of thes
 - The final letter of a sequence is created `blocked` and runs only after the landlord
   confirms rent is still unpaid. A follow-up step with no reviewed template is never mailed;
   it alerts the owner instead (Iowa's second notice is in this state).
-- "Not a law firm / not legal advice" on every surface.
+- "Not a law firm / not legal advice" on every surface. Planned: a required acknowledgment
+  checkbox on every order, stored with a timestamp and wording version (§18.2).
+- Planned for harassment letters: Notice Fox return address only, never the sender's; no
+  money demand; one letter per recipient; the user always picks the letter type (§18).
 - `ALLOW_TEST_MODE_COOKIE` must be false in production; the API refuses to boot otherwise.
 
 ## Products (lu_products)
@@ -134,6 +136,9 @@ The reasoning is in `../noticefox-research/CLAUDE.md`. Do not loosen any of thes
 | `notice_full_service` | $34.99 | landlord states with a multi-step sequence (Iowa) |
 | `notice_prepare_kit` | $0 + optional donation | prepare-only landlord states |
 | `pack_50_earlybird` | $50 → $65 credit | seeded, not purchasable yet |
+
+Planned (ARCHITECTURE.md §18, not seeded yet): `stop_collector_certified` $14.99,
+`stop_personal_certified` $19.99, `presuit_notice` $29.99, `protective_order_kit` $0 (no donation ask).
 
 ## Mock rails and testing
 
@@ -207,3 +212,4 @@ history to `docs/archive/`. This file is mirrored in the Claude project as
 - 2026-08-31 Provider adapters with mock mode and a test-mode cookie; JSONL txlog as second source of truth; replay deferred.
 - 2026-08-31 Cypress for browser tests (Kim's choice) alongside Vitest.
 - 2026-12-09 Research docs moved out of this repo to `../noticefox-research/`; superseded tech docs to `docs/archive/`.
+- 2026-12-20 C&D types launch together (Kim). UPL = warnings + required checkbox on every order; user picks the letter type, never the AI. Plan in ARCHITECTURE.md §18.

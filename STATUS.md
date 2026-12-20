@@ -1,6 +1,6 @@
 # NoticeFox — build status against the original plan
 
-*Last verified: 2026-12-20, by reading the code, migrations and git history on `develop`
+*Last verified: 2026-12-20 (C&D plan added in §8 the same day), by reading the code, migrations and git history on `develop`
 (HEAD `a09c295`, 19 commits; last code commit `50bb122`, Aug 31 2026). Tests were not
 re-run for this file. Update it whenever an item moves.*
 
@@ -13,16 +13,12 @@ Legend: `[x]` done and in the code · `[~]` partly done (note says what's missin
 
 ---
 
-## 0. Uncommitted work in the tree (decide first)
+## 0. Housekeeping
 
-- [~] **Unwatermarked previews + full-size `PreviewModal` with Download.** Changed:
-  `apps/api/src/services/preview.ts`, `apps/api/src/routes/previews.ts`,
-  `apps/web/components/{InvoiceWizard,LandlordWizard}.tsx`, both Cypress specs; new
-  `apps/web/components/PreviewModal.tsx`. Not committed. Ask Kim before committing.
-  Product decision: "sell the certified mailing and proof, not the PDF". After committing,
-  update ARCHITECTURE.md §12 W3 (still says "watermarked") and the research side.
-- [ ] `Claude outputs/` folder is untracked (old deck copy, logo, CLAUDE-tech mirror). Decide:
-  move to `../noticefox-research/` or add to `.gitignore`.
+- [x] Unwatermarked previews + full-size `PreviewModal` with Download, committed in
+  `2677245` (Dec 20 2026). ARCHITECTURE.md §12 W3 updated to match.
+- [ ] `Claude outputs/` folder: decide whether to move it to `../noticefox-research/` or
+  add it to `.gitignore`.
 
 ## 1. Week 1 — plumbing and wizard (plan §16.1)
 
@@ -149,9 +145,34 @@ Legend: `[x]` done and in the code · `[~]` partly done (note says what's missin
 - [ ] Stripe, Lob, Resend accounts with a verified sending domain
 - [ ] Concierge test results (r/freelance demand letters) — tracked on the research side
 
-## Next up, in order (from CLAUDE.md, still current)
+## 8. Cease and desist letter types (planned Dec 20 2026, ARCHITECTURE.md §18)
 
-1. Decide on and commit the unwatermarked-preview work (§0).
+Kim approved one combined launch. Build order follows §18.9; nothing below is built yet.
+
+- [ ] **Foundations:** migration 009 (new notice types and products, `upl_ack_at` +
+      `upl_ack_text_version` on `checkout_sessions` and `letters`, `lu_disclaimer_versions`,
+      nullable `fdcpa_attested_at` + `attestations_json`, `letters.recipient_key`); required
+      acknowledgment checkbox in the invoice and landlord wizards; `uplAcknowledged` on every
+      checkout draft; new draft kinds in `checkoutDraftSchema` and `allowedProducts()`
+- [ ] Type-aware content screen (`services/contentScreen.ts`) + `review_queue` writes
+- [ ] `/stop-contact` chooser page and one landing page per type
+- [ ] Debt-collector stop letter ($14.99): template, wizard, Vitest, Cypress, TESTING.md
+- [ ] Pre-suit notices CA CLRA / MA 93A / TX DTPA ($29.99): rules rows (`required_elements_json`,
+      `wait_days`), templates, wizard, reminder job, "notice served" exhibit
+- [ ] Harassment letter ($19.99): Notice Fox return address (from env), safety screen, refusals,
+      one-per-recipient key, sender name + address on record with a misuse warning (no ID
+      check, Kim's call), template, wizard
+- [ ] Protective-order kit (free, no donation ask): `lu_protective_orders` table + launch-state
+      rows, `services/protectiveKit.ts`
+- [ ] Contact log (free): `contact_log_entries`, screenshots on R2. **Blocked on magic-link auth
+      and the dashboard (§2).**
+- [ ] Attorney-tier page with waitlist via `/v1/feedback`
+- [ ] Launch gate: attorney review of new templates, block list and safety copy; launch-state
+      rows `reviewed = 1`; return address set in each environment's env (address supplied by Kim)
+
+## Next up, in order
+
+1. Cease and desist foundations (§8 first item): acknowledgment checkbox on every order.
 2. Create the GitHub remote, push `develop`/`main`, confirm CI is green.
 3. Real Stripe/Lob/Resend test keys + Railway dev environment.
 4. Magic-link auth + customer dashboard (A1–A3, A7) + `/v1/letters` endpoints.
