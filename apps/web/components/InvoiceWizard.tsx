@@ -11,6 +11,7 @@ import {
   useWizard, amountToCents, partyComplete,
   INVOICE_STEPS, FULL_SEQUENCE, type PartyDraft,
 } from "@/lib/store";
+import PreviewModal from "@/components/PreviewModal";
 
 const STEP_LABELS: Record<string, string> = {
   state: "State", amount: "Amount", timeline: "Timeline",
@@ -482,16 +483,28 @@ function StepParty({ kind, next, back }: { kind: "recipient" | "sender"; next: (
 function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => void }) {
   const w = useWizard();
   const product = w.quote?.products.find((p) => p.slug === w.productSlug) ?? w.quote?.products[0];
+  // The full-size modal opens itself the moment a freshly rendered PDF lands.
+  const [zoomed, setZoomed] = useState(false);
+  useEffect(() => { if (w.previewUrl) setZoomed(true); }, [w.previewUrl]);
   return (
     <div>
       <p className="text-sm font-bold uppercase tracking-widest text-fox">Preview</p>
       <h2 className="mt-2 text-2xl font-extrabold">Here’s your letter.</h2>
       <p className="mt-1 text-sm text-slate-500">
-        Watermarked until it’s sent. The mailed version is printed clean on white paper.
+        No watermark — this is the finished letter. Download it and send it yourself if you like,
+        or let us mail it certified and prove it was delivered.
       </p>
       {w.previewUrl && (
-        <iframe src={w.previewUrl} title="Letter preview"
-          className="mt-5 h-[560px] w-full rounded-lg border border-slate-200" />
+        <div className="mt-5 overflow-hidden rounded-lg border border-slate-200">
+          <iframe src={w.previewUrl} title="Letter preview" tabIndex={-1}
+            className="pointer-events-none h-[380px] w-full bg-slate-100" />
+          <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-3 py-2">
+            <a href={w.previewUrl} download="noticefox-demand-letter.pdf" data-testid="preview-download-inline"
+              className="text-sm font-semibold text-fox hover:underline">Download PDF</a>
+            <button type="button" onClick={() => setZoomed(true)} data-testid="preview-expand"
+              className="text-sm font-semibold text-fox hover:underline">View full size</button>
+          </div>
+        </div>
       )}
       {w.quoteError && <p className="mt-3 text-sm text-red-600">{w.quoteError}</p>}
       <button onClick={onCheckout} disabled={w.loading || !product} data-testid="checkout"
@@ -502,10 +515,11 @@ function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => voi
       <button onClick={back} className="mt-3 w-full rounded-lg border border-slate-300 py-2.5 font-semibold hover:border-fox">
         Edit my answers
       </button>
+      <PreviewModal open={zoomed} url={w.previewUrl} onClose={() => setZoomed(false)}
+        title="Your demand letter" filename="noticefox-demand-letter.pdf" />
     </div>
   );
 }
-
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-6 border-b border-slate-100 pb-2">

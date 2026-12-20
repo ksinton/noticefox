@@ -33,6 +33,9 @@ describe("invoice flow in test mode", () => {
     cy.contains("button", "Render my preview").click();
 
     cy.get("iframe[title='Letter preview']").should("exist");
+    cy.get("[data-testid=preview-modal]").should("exist");   // opens full-size by itself
+    cy.get("[data-testid=preview-close]").click();
+    cy.get("[data-testid=preview-modal]").should("not.exist");
     cy.get("[data-testid=checkout]").click();
 
     // Mock checkout page is served by the API

@@ -1,4 +1,6 @@
-// Watermarked PDF preview: HTML template -> Chromium print -> PDF buffer.
+// PDF preview: HTML template -> Chromium print -> PDF buffer.
+// Previews are rendered CLEAN (no watermark) — we let people download and use
+// the letter themselves; we sell the certified mailing and proof of delivery.
 // One shared browser instance; pages are cheap, launches are not.
 import type { Browser } from "playwright";
 import type { PreviewRequest } from "@noticefox/shared";
@@ -35,7 +37,7 @@ export async function renderHtmlToPdf(html: string): Promise<Buffer> {
 }
 
 export async function renderPreviewPdf(req: PreviewRequest): Promise<Buffer> {
-  const html = renderDemandInvoiceHtml(req, { watermark: true });
+  const html = renderDemandInvoiceHtml(req, { watermark: false });
   const b = await getBrowser();
   const page = await b.newPage();
   try {

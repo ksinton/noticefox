@@ -10,6 +10,7 @@ import { amountToCents, partyComplete, type PartyDraft } from "@/lib/store";
 import {
   useLandlordWizard, LANDLORD_QUESTION_STEPS, LANDLORD_SEQUENCE, stateExtras,
 } from "@/lib/landlordStore";
+import PreviewModal from "@/components/PreviewModal";
 
 const STEP_LABELS: Record<string, string> = {
   state: "State", rent: "Rent", property: "Property",
@@ -559,6 +560,9 @@ function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => voi
   const w = useLandlordWizard();
   const isKit = w.stateInfo?.weSend === false;
   const product = w.stateInfo?.products[0];
+  // The full-size modal opens itself the moment a freshly rendered PDF lands.
+  const [zoomed, setZoomed] = useState(false);
+  useEffect(() => { if (w.previewUrl) setZoomed(true); }, [w.previewUrl]);
   const label = isKit
     ? (w.donationCents > 0 ? `Email my free kit + chip in ${centsToUsd(w.donationCents)}` : "Email my free service kit")
     : w.stateInfo?.multiStep ? `Start full service — ${product ? centsToUsd(product.priceCents) : "$34.99"}`
@@ -567,10 +571,21 @@ function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => voi
     <div>
       <p className="text-sm font-bold uppercase tracking-widest text-fox">Preview</p>
       <h2 className="mt-2 text-2xl font-extrabold">Here’s your notice.</h2>
-      <p className="mt-1 text-sm text-slate-500">Watermarked until it’s sent or downloaded for service.</p>
+      <p className="mt-1 text-sm text-slate-500">
+        No watermark — this is the finished notice. Download it and serve it yourself if you like,
+        or let us handle the mailing and the proof.
+      </p>
       {w.previewUrl && (
-        <iframe src={w.previewUrl} title="Notice preview"
-          className="mt-5 h-[560px] w-full rounded-lg border border-slate-200" />
+        <div className="mt-5 overflow-hidden rounded-lg border border-slate-200">
+          <iframe src={w.previewUrl} title="Notice preview" tabIndex={-1}
+            className="pointer-events-none h-[380px] w-full bg-slate-100" />
+          <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-3 py-2">
+            <a href={w.previewUrl} download="noticefox-notice.pdf" data-testid="preview-download-inline"
+              className="text-sm font-semibold text-fox hover:underline">Download PDF</a>
+            <button type="button" onClick={() => setZoomed(true)} data-testid="preview-expand"
+              className="text-sm font-semibold text-fox hover:underline">View full size</button>
+          </div>
+        </div>
       )}
       {isKit && (
         <label className="mt-5 block text-sm font-semibold">
@@ -586,15 +601,16 @@ function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => voi
         {w.loading ? "One moment…" : label}
       </button>
       <p className="mt-2 text-center text-xs text-slate-500">
-        {isKit ? "The unwatermarked notice, service instructions and proof-of-service form arrive by email." : "Secure checkout. Nothing is mailed until payment clears."}
+        {isKit ? "Service instructions and a proof-of-service form arrive by email with your notice." : "Secure checkout. Nothing is mailed until payment clears."}
       </p>
       <button onClick={back} className="mt-3 w-full rounded-lg border border-slate-300 py-2.5 font-semibold hover:border-fox">
         Edit my answers
       </button>
+      <PreviewModal open={zoomed} url={w.previewUrl} onClose={() => setZoomed(false)}
+        title="Your notice" filename="noticefox-notice.pdf" />
     </div>
   );
 }
-
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-6 border-b border-slate-100 pb-2">

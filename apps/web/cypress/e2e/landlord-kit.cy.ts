@@ -34,6 +34,9 @@ describe("landlord free kit in test mode", () => {
     cy.contains("button", /Preview my notice/).click();
 
     cy.get("iframe[title='Notice preview']").should("exist");
+    cy.get("[data-testid=preview-modal]").should("exist");   // opens full-size by itself
+    cy.get("[data-testid=preview-close]").click();
+    cy.get("[data-testid=preview-modal]").should("not.exist");
     cy.get("[data-testid=kit-email]").clear().type(email);
     cy.get("[data-testid=checkout]").click();
 

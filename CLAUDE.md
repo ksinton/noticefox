@@ -12,6 +12,10 @@ server (not built), SMS bot (not built), plus an admin console (placeholder only
 
 ## Status — last updated 2026-12-09
 
+**Full plan-vs-built checklist: [`STATUS.md`](STATUS.md).** Read it before picking up work,
+and tick items there (with the date) whenever something moves. The summary below is short;
+STATUS.md is the detailed to-do list.
+
 **Built and verified end to end on mock rails** (develop @ `7cf1542` + this file's commit):
 invoice wizard and landlord wizard · rules engine for all 51 jurisdictions · PDF previews ·
 checkout → payment → fulfilment (user, encrypted parties, letter, ledger, final PDF, mail
@@ -183,7 +187,7 @@ needs delete permission on the folder to clear its lock files; without it, commi
 
 ## Keeping this file useful
 
-At the end of any session that changes the code: update **Status** (date, what moved between
+At the end of any session that changes the code: update `STATUS.md` and **Status** (date, what moved between
 built / in flight / not built, next up), add a line under **Decision log** for anything a
 future session would otherwise re-argue, and add a **Gotcha** for any bug that cost more
 than a few minutes. Bump the version line in `docs/ARCHITECTURE.md` when the design changes.

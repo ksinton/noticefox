@@ -28,7 +28,7 @@ export async function previewRoutes(app: FastifyInstance): Promise<void> {
         }
         const { renderPayOrQuitHtml } = await import("../services/landlordTemplate.js");
         const ruleCfg = resolved.cfg;
-        const pdf = await renderHtmlToPdf(renderPayOrQuitHtml(lp.data, ruleCfg, { watermark: true }));
+        const pdf = await renderHtmlToPdf(renderPayOrQuitHtml(lp.data, ruleCfg, { watermark: false }));
         return reply.header("content-type", "application/pdf")
           .header("content-disposition", 'inline; filename="noticefox-preview.pdf"')
           .header("cache-control", "no-store").send(pdf);
