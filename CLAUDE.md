@@ -144,7 +144,8 @@ to the sender; mock email = a row in `mock_outbox` (`GET /v1/mock/outbox?to=`). 
 sets it. Test orders carry `test_mode = 1`.
 
 Finish a change by running `pnpm typecheck`, `pnpm test`, and a browser walk-through of the
-flow you touched. Wait for `main[data-hydrated]` before driving a wizard: under `next dev`
+flow you touched. Hand-test steps for every built feature live in [`docs/TESTING.md`](docs/TESTING.md);
+add a section there when a feature lands. Wait for `main[data-hydrated]` before driving a wizard: under `next dev`
 React attaches handlers after load.
 
 ## Gotchas already paid for

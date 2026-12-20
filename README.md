@@ -57,3 +57,7 @@ One-time Railway setup: create a project with two environments (`dev`, `producti
 ## Conventions (enforced by review)
 
 Money is INT cents. No ORM. No GraphQL. No ENUMs — categorical values are FKs to `lu_*` lookup tables, loaded into the in-memory registry at boot (`apps/api/src/lookups/registry.ts`); edit lookups via the admin API (bumps `lu_meta.version`; instances re-load within 60s). Ledger and evidence tables are append-only. Every admin mutation requires a reason and writes `admin_audit`.
+
+## Copyright
+
+Copyright (c) 2026 Notice Fox. All rights reserved. This is proprietary work, not open source; see [LICENSE](LICENSE).

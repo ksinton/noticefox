@@ -1,10 +1,20 @@
 {
   "name": "noticefox",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
   },
-  "private": true
+  "scripts": {
+    "dev": "pnpm --parallel --filter './apps/*' dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "migrate": "node --env-file-if-exists=.env packages/db/migrate.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.62.1"
+  },
+  "license": "UNLICENSED"
 }

@@ -113,6 +113,8 @@ Legend: `[x]` done and in the code · `[~]` partly done (note says what's missin
 
 ## 5. Testing (plan §13)
 
+- [x] Hand-test guide for everything built: `docs/TESTING.md` (2026-12-20)
+
 - [x] Vitest unit: `apps/api/test/` jobs, landlordTemplate, notice, pii, serviceKit,
       template, txlog; `packages/shared/test/money.test.ts`
 - [x] Cypress e2e: `checkout-mock.cy.ts` (invoice → mock checkout → receipt),
@@ -122,6 +124,7 @@ Legend: `[x]` done and in the code · `[~]` partly done (note says what's missin
 - [ ] Integration tests: Fastify routes against real MariaDB, webhook delivered twice,
       rollback on Lob failure, customer token 403 on `/v1/admin/*`
 - [ ] Coverage gates in CI (services ≥ 90%, overall ≥ 75%, ledger/rules 100% branch)
+- [x] Root `package.json` scripts restored (2026-12-20; commit `2677245` had replaced it with an `npm init` stub, which broke `pnpm dev`/`migrate`/`test`). Stray root `index.js` from the same stub can be deleted.
 - [ ] Lint: eslint + prettier (`pnpm lint` is a no-op; CI has no lint step)
 - [ ] One Stripe-test-card Cypress path once keys exist
 
