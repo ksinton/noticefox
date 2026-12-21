@@ -12,6 +12,8 @@ export interface ResolvedRule {
   serviceMethodSlug: string;
   cfg: NoticeRuleCfg;
   sequence: SequenceStep[] | null;
+  /** Pre-suit notices: the statutory waiting period (null for other types). */
+  waitDays: number | null;
 }
 
 export function resolveRule(stateCode: string, noticeTypeSlug: string): ResolvedRule | null {
@@ -39,5 +41,6 @@ export function resolveRule(stateCode: string, noticeTypeSlug: string): Resolved
       statute: rule.statute_cite ?? "state law",
     },
     sequence: seq,
+    waitDays: rule.wait_days ?? null,
   };
 }

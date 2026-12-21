@@ -12,19 +12,25 @@ import { randomBytes } from "node:crypto";
 import { createHash } from "node:crypto";
 import { queryOne, exec, withTransaction, asJson, type RowDataPacket } from "@noticefox/db";
 import type { CheckoutRequest, CheckoutResponse, CheckoutStatusResponse, CheckoutDraft, Party, PreviewRequest, PayOrQuitRequest } from "@noticefox/shared";
-import { centsToUsd } from "@noticefox/shared";
+import { centsToUsd, UPL_ACK_VERSION } from "@noticefox/shared";
 import { lookups } from "../lookups/registry.js";
 import { providersFor, mockProviders, realProviders, type Providers } from "../providers/index.js";
 import type { MailRequest } from "../providers/mail.js";
 import { renderHtmlToPdf } from "./preview.js";
 import { renderDemandInvoiceHtml } from "./template.js";
 import { renderPayOrQuitHtml } from "./landlordTemplate.js";
+import { renderStopCollectorHtml } from "./stopCollectorTemplate.js";
+import { renderPresuitHtml } from "./presuitTemplate.js";
+import { renderStopPersonalHtml } from "./stopPersonalTemplate.js";
+import { partyKey } from "./partyKey.js";
+import { getReturnAddress } from "./settings.js";
+import { screenText } from "./contentScreen.js";
 import { withServiceKit } from "./serviceKit.js";
 import { resolveRule, type ResolvedRule } from "./rules.js";
 import { encrypt, encryptJson, decryptJson } from "./pii.js";
 import { txStart, txEnd } from "./txlog.js";
-import { scheduleSequenceForLetter, runDueJobs, planSequence } from "./jobs.js";
-import { receiptEmail, fullServiceReceiptEmail, kitEmail, ownerAlertEmail } from "./emails.js";
+import { scheduleSequenceForLetter, runDueJobs, planSequence, scheduleJob } from "./jobs.js";
+import { receiptEmail, fullServiceReceiptEmail, kitEmail, ownerAlertEmail, STOP_COLLECTOR_NEXT_STEPS, STOP_PERSONAL_NEXT_STEPS, presuitNextSteps } from "./emails.js";
 import type { FastifyRequest } from "fastify";
 
 export const PAYMENT_PROVIDER = { stripe: 1, mock: 2, free: 3 } as const;
@@ -39,6 +45,7 @@ export interface CheckoutRow extends RowDataPacket {
   id: number; ref: string; payment_provider_id: number; provider_session_ref: string | null;
   provider_payment_ref: string | null; status_id: number; product_id: number; amount_cents: number;
   email: string | null; draft_json: string | object; letter_id: number | null; test_mode: number; error: string | null;
+  upl_ack_at: Date | null; upl_ack_version_id: number | null;
 }
 
 export class CheckoutError extends Error {
@@ -58,6 +65,9 @@ function newRef(): string { return "nf_" + randomBytes(9).toString("base64url");
 function allowedProducts(draft: CheckoutDraft): { slugs: string[]; rule: ResolvedRule } {
   const rule = resolveRule(draft.facts.stateCode, draft.facts.noticeTypeSlug);
   if (!rule) throw new CheckoutError("no_rule", `No rule for ${draft.facts.noticeTypeSlug} in ${draft.facts.stateCode}`);
+  if (draft.kind === "stop_collector") return { slugs: ["stop_collector_certified"], rule };
+  if (draft.kind === "presuit") return { slugs: ["presuit_notice"], rule };
+  if (draft.kind === "stop_personal") return { slugs: ["stop_personal_certified"], rule };
   if (draft.kind === "landlord") {
     if (!rule.cfg.weSend) return { slugs: ["notice_prepare_kit"], rule };
     if (rule.sequence) return { slugs: ["notice_full_service"], rule };
@@ -75,12 +85,77 @@ const MAIL_CLASS_LABEL: Record<MailRequest["mailClass"], string> = {
   first_class: "First-Class Mail", certified_mail: "USPS Certified Mail", certified_err: "USPS Certified Mail with Electronic Return Receipt",
 };
 
-function senderOf(d: CheckoutDraft): Party { return d.kind === "invoice" ? d.facts.sender : d.facts.landlord; }
-function recipientOf(d: CheckoutDraft): Party { return d.kind === "invoice" ? d.facts.recipient : d.facts.tenant; }
+function senderOf(d: CheckoutDraft): Party {
+  switch (d.kind) {
+    case "invoice": return d.facts.sender;
+    case "landlord": return d.facts.landlord;
+    case "stop_collector": return d.facts.consumer;
+    case "presuit": return d.facts.consumer;
+    case "stop_personal": return d.facts.sender;
+  }
+}
+function recipientOf(d: CheckoutDraft): Party {
+  switch (d.kind) {
+    case "invoice": return d.facts.recipient;
+    case "landlord": return d.facts.tenant;
+    case "stop_collector": return d.facts.collector;
+    case "presuit": return d.facts.business;
+    case "stop_personal": return d.facts.recipient;
+  }
+}
+
+/** Per-type attestations stored on the letter (encrypted). The business demand and
+ *  landlord flows keep using fdcpa_attested_at (first-party); the consumer stop letter
+ *  is not a first-party collection, so it records its own attestation instead. */
+function attestationsFor(d: CheckoutDraft, atISO: string): { fdcpa: boolean; list: { kind: string; at: string }[] } {
+  if (d.kind === "stop_collector") return { fdcpa: false, list: [{ kind: "consumer_own_account", at: atISO }] };
+  if (d.kind === "stop_personal") {
+    const kinds = ["no_order_against_sender", "no_stop_letter_from_recipient", "address_not_tracked", "misuse_warning_read", "truthful"];
+    return { fdcpa: false, list: kinds.map((kind) => ({ kind, at: atISO })) };
+  }
+  if (d.kind === "presuit") {
+    const list = [{ kind: "facts_true_and_own", at: atISO }];
+    if (d.facts.caAddressConfirmed) list.push({ kind: "ca_transaction_or_principal_address", at: atISO });
+    return { fdcpa: false, list };
+  }
+  return { fdcpa: true, list: [{ kind: "first_party", at: atISO }] };
+}
+
+const STOP_PERSONAL_TYPE_ID = 9;
+const DEAD_LETTER_STATUSES = [LETTER_STATUS.failed, LETTER_STATUS.refunded];
+
+/** Harassment letters: Notice Fox's return address must be set, and one sender may
+ *  send one stop letter to one recipient (ARCHITECTURE.md §18.4). Checked at checkout
+ *  and again at fulfilment, so two unpaid checkouts can't both go out. */
+async function guardStopPersonal(sender: Party, recipient: Party): Promise<{ senderKey: string; recipientKey: string }> {
+  if (!(await getReturnAddress())) {
+    throw new CheckoutError("unavailable", "This letter is temporarily unavailable. Please try again later.", 503);
+  }
+  const senderKey = partyKey(sender), recipientKey = partyKey(recipient);
+  const dup = await queryOne<RowDataPacket & { id: number }>(
+    `SELECT id FROM letters WHERE notice_type_id = ? AND recipient_key = ? AND sender_key = ? AND status_id NOT IN (?, ?) LIMIT 1`,
+    [STOP_PERSONAL_TYPE_ID, recipientKey, senderKey, ...DEAD_LETTER_STATUSES]);
+  if (dup) {
+    throw new CheckoutError("already_sent",
+      "You've already sent this person a stop-contact letter through NoticeFox. We send one per person; the proof of delivery from your first letter still stands.", 409);
+  }
+  return { senderKey, recipientKey };
+}
+
+/** Free text a customer typed that ends up in the letter, per draft kind. */
+function screenDraft(d: CheckoutDraft): ReturnType<typeof screenText> {
+  if (d.kind === "stop_collector") return screenText("stop_collector", { accountRef: d.facts.accountRef, originalCreditor: d.facts.originalCreditor });
+  if (d.kind === "stop_personal") return screenText("stop_personal", { recipient: d.facts.recipient.name, sender: d.facts.sender.name });
+  if (d.kind === "presuit") return screenText("presuit", { whatHappened: d.facts.whatHappened, injury: d.facts.injury, remedy: d.facts.remedy });
+  return { ok: true };  // existing flows: screen not switched on yet (STATUS.md §8)
+}
 
 /** Final (unwatermarked) document HTML for a draft. */
 export function renderFinalHtml(draft: CheckoutDraft, rule: ResolvedRule, opts: { kit?: boolean } = {}): string {
   if (draft.kind === "invoice") return renderDemandInvoiceHtml(draft.facts as PreviewRequest, { watermark: false });
+  if (draft.kind === "stop_collector") return renderStopCollectorHtml(draft.facts, rule.cfg);
+  if (draft.kind === "stop_personal") return renderStopPersonalHtml(draft.facts, rule.cfg);
+  if (draft.kind === "presuit") return renderPresuitHtml(draft.facts, { reviewed: rule.cfg.reviewed, waitDays: rule.waitDays ?? 30 });
   const html = renderPayOrQuitHtml(draft.facts as PayOrQuitRequest, rule.cfg, { watermark: false });
   return opts.kit ? withServiceKit(html, draft.facts as PayOrQuitRequest, rule.cfg) : html;
 }
@@ -98,6 +173,9 @@ export async function createCheckout(req: CheckoutRequest, fastifyReq?: FastifyR
   if (!slugs.includes(product.slug)) {
     throw new CheckoutError("product_not_allowed", `${product.slug} is not available for this notice in ${req.draft.facts.stateCode}`);
   }
+  const screen = screenDraft(req.draft);
+  if (!screen.ok) throw new CheckoutError("content_blocked", screen.reason ?? "This letter can't be sent as written", 422);
+  if (req.draft.kind === "stop_personal") await guardStopPersonal(req.draft.facts.sender, req.draft.facts.recipient);
   const providers = providersFor(fastifyReq);
   const testMode = providers.testMode;
   const donation = product.price_cents === 0 ? (req.donationCents ?? 0) : 0;
@@ -107,9 +185,11 @@ export async function createCheckout(req: CheckoutRequest, fastifyReq?: FastifyR
   const ref = newRef();
   const paymentProviderId = amount === 0 ? PAYMENT_PROVIDER.free : providers.payments.name === "stripe" ? PAYMENT_PROVIDER.stripe : PAYMENT_PROVIDER.mock;
   await exec(
-    `INSERT INTO checkout_sessions (ref, payment_provider_id, status_id, product_id, amount_cents, email, draft_json, test_mode)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [ref, paymentProviderId, CHECKOUT.pending, product.id, amount, req.email ?? null, JSON.stringify(req.draft), testMode ? 1 : 0],
+    `INSERT INTO checkout_sessions (ref, payment_provider_id, status_id, product_id, amount_cents, email, draft_json, test_mode,
+                                    upl_ack_at, upl_ack_version_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(3), ?)`,
+    [ref, paymentProviderId, CHECKOUT.pending, product.id, amount, req.email ?? null, JSON.stringify(req.draft), testMode ? 1 : 0,
+     UPL_ACK_VERSION],
   );
 
   if (amount === 0) {
@@ -192,6 +272,15 @@ async function fulfillPaidSession(row: CheckoutRow): Promise<number> {
   const sender = senderOf(draft), recipient = recipientOf(draft);
   const isKit = product.slug === "notice_prepare_kit";
   const isSequence = draft.kind === "landlord" && !!rule.sequence && !isKit;
+  const att = attestationsFor(draft, new Date(row.upl_ack_at ?? Date.now()).toISOString());
+  // Harassment letters: re-check the guards (a second unpaid checkout must not also go
+  // out) and mail from Notice Fox's own address, never the sender's.
+  let keys: { senderKey: string; recipientKey: string } | null = null;
+  let returnAddress: Party | null = null;
+  if (draft.kind === "stop_personal") {
+    keys = await guardStopPersonal(sender, recipient);
+    returnAddress = await getReturnAddress();
+  }
 
   // --- durable rows first (user, parties, letter, ledger) in ONE transaction
   const letterId = await withTransaction(async (conn) => {
@@ -205,11 +294,22 @@ async function fulfillPaidSession(row: CheckoutRow): Promise<number> {
     const recipientId = await partyId(recipient, PARTY.recipient);
     const l = await exec(
       `INSERT INTO letters (user_id, notice_type_id, state_id, service_method_id, status_id, product_id, recipient_party_id, sender_party_id,
-                            facts_json, fdcpa_attested_at, mail_provider_id, test_mode)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(3), ?, ?)`,
+                            facts_json, fdcpa_attested_at, attestations_json, mail_provider_id, test_mode, upl_ack_at, upl_ack_version_id,
+                            recipient_key, sender_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, IF(?, NOW(3), NULL), ?, ?, ?, ?, ?, ?, ?)`,
       [userId, rule.noticeTypeId, rule.stateId, rule.serviceMethodId, LETTER_STATUS.draft, product.id, recipientId, senderId,
-       encryptJson(draft), isKit ? null : providers.mail.name === "lob" ? MAIL_PROVIDER.lob : MAIL_PROVIDER.mock, row.test_mode], conn);
+       encryptJson(draft), att.fdcpa ? 1 : 0, encryptJson(att.list),
+       isKit ? null : providers.mail.name === "lob" ? MAIL_PROVIDER.lob : MAIL_PROVIDER.mock, row.test_mode,
+       row.upl_ack_at, row.upl_ack_version_id, keys?.recipientKey ?? null, keys?.senderKey ?? null], conn);
     const letterId = l.insertId;
+    if (keys) {
+      // Someone else already sent this recipient a stop letter: allowed, but a person
+      // looks at it (a harasser posing as the victim is the abuse we guard against).
+      await exec(
+        `INSERT INTO review_queue (letter_id, reason_id)
+         SELECT ?, 5 FROM letters WHERE notice_type_id = ? AND recipient_key = ? AND sender_key <> ? AND id <> ? LIMIT 1`,
+        [letterId, STOP_PERSONAL_TYPE_ID, keys.recipientKey, keys.senderKey, letterId], conn);
+    }
 
     // Ledger: payment in (idempotent on provider ref), charge out. Nets to zero.
     const bal = await queryOne<RowDataPacket & { b: number | null }>(
@@ -266,11 +366,22 @@ async function fulfillPaidSession(row: CheckoutRow): Promise<number> {
 
   // --- single letter: mail it now
   const mailClass = mailClassFor(product.slug, rule);
-  const result = await dispatchLetterMail(letterId, { pdf, mailClass, to: recipient, from: sender, senderEmail: email, providers,
+  const result = await dispatchLetterMail(letterId, { pdf, mailClass, to: recipient, from: returnAddress ?? sender, senderEmail: email, providers,
     description: `NoticeFox ${product.name} #${letterId}` });
+  // Pre-suit notices: the deadline tracker. Until Lob delivery webhooks exist we
+  // count from today (mailing) plus the rule's mail buffer, and say so in the email.
+  let nextStepsHtml: string | undefined;
+  if (draft.kind === "stop_collector") nextStepsHtml = STOP_COLLECTOR_NEXT_STEPS;
+  if (draft.kind === "stop_personal") nextStepsHtml = STOP_PERSONAL_NEXT_STEPS;
+  if (draft.kind === "presuit" && rule.waitDays !== null) {
+    const waitOver = presuitWaitOverDate(new Date(), rule.waitDays, rule.cfg.mailBufferDays);
+    await scheduleJob("followup_reminder", waitOver, letterId, { type: "presuit_wait_over", noticeTypeSlug: draft.facts.noticeTypeSlug, waitDays: rule.waitDays });
+    nextStepsHtml = presuitNextSteps({ waitDays: rule.waitDays, bufferDays: rule.cfg.mailBufferDays, waitOverISO: waitOver.toISOString().slice(0, 10), statute: rule.cfg.statute });
+  }
   const m = receiptEmail({
     productName: product.name, amountCents: row.amount_cents, ref: row.ref, recipientName: recipient.name,
     mailClassLabel: MAIL_CLASS_LABEL[mailClass], trackingNumber: result.trackingNumber, testMode: !!row.test_mode,
+    ...(nextStepsHtml ? { nextStepsHtml } : {}),
   });
   await providers.email.send({ to: email, subject: m.subject, html: m.html, attachments: [{ filename: "noticefox-letter.pdf", content: pdf }] });
   return letterId;
@@ -348,4 +459,12 @@ export async function loadLetterDraft(letterId: number): Promise<{ draft: Checko
     "SELECT l.facts_json, u.email, l.test_mode FROM letters l JOIN users u ON u.id = l.user_id WHERE l.id = ?", [letterId]);
   if (!r) return null;
   return { draft: decryptJson<CheckoutDraft>(r.facts_json), email: r.email, testMode: !!r.test_mode };
+}
+
+/** When a pre-suit waiting period is over, counted from the mailing date plus the
+ *  delivery buffer (we don't have delivery tracking yet). Reminder fires at 15:00 UTC. */
+export function presuitWaitOverDate(mailed: Date, waitDays: number, bufferDays: number): Date {
+  const d = new Date(Date.UTC(mailed.getUTCFullYear(), mailed.getUTCMonth(), mailed.getUTCDate(), 15));
+  d.setUTCDate(d.getUTCDate() + waitDays + bufferDays);
+  return d;
 }

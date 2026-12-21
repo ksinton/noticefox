@@ -11,6 +11,7 @@ import {
   useLandlordWizard, LANDLORD_QUESTION_STEPS, LANDLORD_SEQUENCE, stateExtras,
 } from "@/lib/landlordStore";
 import PreviewModal from "@/components/PreviewModal";
+import LegalAcknowledgment from "@/components/LegalAcknowledgment";
 
 const STEP_LABELS: Record<string, string> = {
   state: "State", rent: "Rent", property: "Property",
@@ -121,6 +122,7 @@ export default function LandlordWizard() {
       const res = await postCheckout({
         productSlug,
         draft: { kind: "landlord", facts },
+        uplAcknowledged: true,
         ...(w.feedbackEmail.trim() ? { email: w.feedbackEmail.trim() } : {}),
         ...(isKit ? { donationCents: w.donationCents } : {}),
       });
@@ -561,6 +563,8 @@ function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => voi
   const isKit = w.stateInfo?.weSend === false;
   const product = w.stateInfo?.products[0];
   // The full-size modal opens itself the moment a freshly rendered PDF lands.
+  // Required acknowledgment; checkout() is only reachable once it is ticked.
+  const [ack, setAck] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   useEffect(() => { if (w.previewUrl) setZoomed(true); }, [w.previewUrl]);
   const label = isKit
@@ -596,7 +600,8 @@ function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => voi
         </label>
       )}
       {w.quoteError && <p className="mt-3 text-sm text-red-600">{w.quoteError}</p>}
-      <button onClick={onCheckout} disabled={w.loading} data-testid="checkout"
+      <LegalAcknowledgment checked={ack} onChange={setAck} />
+      <button onClick={onCheckout} disabled={!ack || w.loading} data-testid="checkout"
         className="mt-6 w-full rounded-lg bg-fox py-3 font-semibold text-white enabled:hover:bg-fox-dark disabled:opacity-40">
         {w.loading ? "One moment…" : label}
       </button>

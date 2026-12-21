@@ -15,6 +15,10 @@ export default function WizardChooser() {
           <p className="text-lg font-bold">I’m a landlord with a tenant issue</p>
           <p className="text-sm text-slate-500">Pay-or-quit and rent-demand notices, correct for all 50 states + DC</p>
         </Link>
+        <Link href="/stop-contact/" className="block rounded-xl border border-slate-200 bg-white p-6 hover:border-fox">
+          <p className="text-lg font-bold">I want someone to stop contacting me</p>
+          <p className="text-sm text-slate-500">A written stop request to a debt collector, sent certified with proof</p>
+        </Link>
       </div>
     </main>
   );

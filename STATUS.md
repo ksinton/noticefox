@@ -76,14 +76,16 @@ Legend: `[x]` done and in the code · `[~]` partly done (note says what's missin
 - [~] Vault: parties are saved (encrypted) during fulfilment, but there is no way to read or reuse them
 
 ### Admin console core (plan §11, week 2 part)
-- [~] `apps/admin` exists and builds; only a placeholder login page
-- [ ] Admin auth: magic link + TOTP + passkeys, rate limit/lockout, 8-hour sessions,
-      re-auth for money actions, owner email on sensitive actions (§14)
+- [x] **Admin login** (2026-12-20, migration 012): magic link (15 min, single use) + authenticator
+      code (TOTP, enrolled on first sign-in with a QR code), 8-hour httpOnly session cookie,
+      rate limits, lockout after 10 wrong codes, `admin_audit` rows, owner email on enrolment.
+      Admins are added with `pnpm --filter @noticefox/api admin:create`. TESTING.md §12
+- [ ] Admin auth extras: passkeys, re-auth for money actions
 - [ ] AD3/AD4 users list + detail, grant credit, disable/enable, support magic link
 - [ ] AD5/AD6 ledger browser + one-click refund (Stripe + ledger + `admin_audit` in one txn)
 - [ ] AD7/AD8 letters queues by status, event timeline, redispatch, cancel, rebuild evidence
 - [ ] AD15 audit log; `admin_audit` written on every mutation with a reason
-- [ ] All `/v1/admin/*` endpoints (none exist; `apps/api/src/plugins/` is empty, no auth plugin)
+- [~] `/v1/admin/*`: auth, `me`, logout and return-address settings exist (`routes/admin.ts`); the rest of §5 not yet
 
 ## 3. Week 3 — MCP, SEO, admin extras, launch (plan §16.3)
 
@@ -149,30 +151,50 @@ Legend: `[x]` done and in the code · `[~]` partly done (note says what's missin
 
 Kim approved one combined launch. Build order follows §18.9; nothing below is built yet.
 
-- [ ] **Foundations:** migration 009 (new notice types and products, `upl_ack_at` +
-      `upl_ack_text_version` on `checkout_sessions` and `letters`, `lu_disclaimer_versions`,
-      nullable `fdcpa_attested_at` + `attestations_json`, `letters.recipient_key`); required
-      acknowledgment checkbox in the invoice and landlord wizards; `uplAcknowledged` on every
-      checkout draft; new draft kinds in `checkoutDraftSchema` and `allowedProducts()`
-- [ ] Type-aware content screen (`services/contentScreen.ts`) + `review_queue` writes
-- [ ] `/stop-contact` chooser page and one landing page per type
-- [ ] Debt-collector stop letter ($14.99): template, wizard, Vitest, Cypress, TESTING.md
-- [ ] Pre-suit notices CA CLRA / MA 93A / TX DTPA ($29.99): rules rows (`required_elements_json`,
-      `wait_days`), templates, wizard, reminder job, "notice served" exhibit
-- [ ] Harassment letter ($19.99): Notice Fox return address (from env), safety screen, refusals,
-      one-per-recipient key, sender name + address on record with a misuse warning (no ID
-      check, Kim's call), template, wizard
+- [x] **Required acknowledgment checkbox** (2026-12-20): migration 009 (`lu_disclaimer_versions`,
+      `upl_ack_at` + `upl_ack_version_id` on `checkout_sessions` and `letters`, nullable
+      `fdcpa_attested_at`, `attestations_json`); `uplAcknowledged: z.literal(true)` on
+      `checkoutRequestSchema`; `LegalAcknowledgment` component in both wizards; Vitest
+      `packages/shared/test/checkout.test.ts`; both Cypress specs tick it; TESTING.md §9
+- [~] New draft kinds in `checkoutDraftSchema` and `allowedProducts()`: `stop_collector`, `presuit`, `stop_personal` done
+- [~] Content screen `services/contentScreen.ts` (threat terms + labels) runs at preview and checkout
+      for the stop letter. Not yet: switched on for the invoice and landlord flows, `review_queue` writes
+- [x] `/stop-contact` chooser page (2026-12-20); other types show "Coming soon" until built
+- [x] **Debt-collector stop letter** ($14.99, 2026-12-20): migration 010 (type 5, product 7, 51 rule
+      rows, `reviewed = 0`), `stopCollectorTemplate.ts`, `CollectorStopWizard` at `/wizard/stop-collector/`,
+      own-account attestation in `attestations_json`, own receipt wording, Vitest `stopCollector.test.ts`,
+      Cypress `stop-collector.cy.ts`, TESTING.md §10. Needs attorney review of the template
+- [x] **Pre-suit notices** CA CLRA / MA 93A / TX DTPA ($29.99, 2026-12-20): migration 011 (types 6–8,
+      product 8, `wait_days` + `required_elements_json` on rules, rows checked against primary
+      sources, `reviewed = 0`), `presuitTemplate.ts`, `PresuitWizard` at `/wizard/presuit/`,
+      deadline reminder (`followup_reminder` job, counted from mailing + 5 days until Lob tracking
+      exists), Vitest `presuit.test.ts`, Cypress `presuit.cy.ts`, TESTING.md §11. Not yet: the
+      "notice served" exhibit page; more states. Needs attorney review (incl. whether electronic
+      return receipt meets CA's "return receipt requested")
+- [x] **Return address in the database** (2026-12-20): `app_settings` table, admin Settings screen
+      (AD17, `apps/admin/app/settings`), audited with a reason, owner emailed on change.
+      Kim enters the address there; the value is not in the repo
+- [x] **Harassment stop-contact letter** ($19.99, 2026-12-20): migration 013 (type 9, product 9,
+      51 rule rows `reviewed = 0`, `letters.recipient_key`/`sender_key`, review reason 5
+      `repeat_recipient`), `stopPersonalTemplate.ts` (no sender address, no money, no free text),
+      `partyKey.ts` (HMAC of normalised name + address), mailed from the `app_settings` return
+      address (checkout answers 503 until it is set), one letter per sender per recipient (409),
+      other senders to the same recipient go to `review_queue`, safety screen + hotline, four
+      refusal checks + misuse warning in `attestations_json`, violence words blocked in names,
+      `StopPersonalWizard` at `/wizard/stop-harassment/`, Vitest `stopPersonal.test.ts`, Cypress
+      `stop-personal.cy.ts`, TESTING.md §13. Not yet: address-confidentiality-program flow
+      (schema flag only), admin view of `review_queue`. Needs attorney review
 - [ ] Protective-order kit (free, no donation ask): `lu_protective_orders` table + launch-state
       rows, `services/protectiveKit.ts`
 - [ ] Contact log (free): `contact_log_entries`, screenshots on R2. **Blocked on magic-link auth
       and the dashboard (§2).**
 - [ ] Attorney-tier page with waitlist via `/v1/feedback`
 - [ ] Launch gate: attorney review of new templates, block list and safety copy; launch-state
-      rows `reviewed = 1`; return address set in each environment's env (address supplied by Kim)
+      rows `reviewed = 1`; return address entered in admin Settings per environment (Kim supplied it)
 
 ## Next up, in order
 
-1. Cease and desist foundations (§8 first item): acknowledgment checkbox on every order.
+1. Cease and desist letter types in §8 order: the protective-order kit next.
 2. Create the GitHub remote, push `develop`/`main`, confirm CI is green.
 3. Real Stripe/Lob/Resend test keys + Railway dev environment.
 4. Magic-link auth + customer dashboard (A1–A3, A7) + `/v1/letters` endpoints.

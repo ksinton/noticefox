@@ -23,19 +23,25 @@ const vacateRule = row({
   min_notice_days: 3, statute_cite: "Tex. Prop. Code § 24.005", template_slug: "tx_vacate_v1", notes: null, ...ruleDefaults,
 });
 const vacate = row({ id: 2, slug: "notice_to_vacate", name: "Notice to Vacate" });
+const stopCollector = row({ id: 5, slug: "stop_contact_collector", name: "Stop Contact Letter — Debt Collector" });
+const stopRule = row({
+  id: 3, state_id: 43, notice_type_id: 5, service_method_id: 2,
+  min_notice_days: 0, statute_cite: "15 U.S.C. § 1692c(c)", template_slug: "stop_collector_v1", notes: null, ...ruleDefaults, reviewed: 0,
+});
+products.push(row({ id: 7, slug: "stop_collector_certified", name: "Debt Collector Stop Letter — Certified + Evidence Pack", price_cents: 1499, credit_cents: 0, active: 1 }));
 
 const fixture: Registry = {
   version: 1,
   stateByCode: new Map([["TX", tx]]),
   stateById: new Map([[43, tx]]),
-  noticeTypeBySlug: new Map([["demand_letter_invoice", demand], ["notice_to_vacate", vacate]]),
-  noticeTypeById: new Map([[1, demand], [2, vacate]]),
+  noticeTypeBySlug: new Map([["demand_letter_invoice", demand], ["notice_to_vacate", vacate], ["stop_contact_collector", stopCollector]]),
+  noticeTypeById: new Map([[1, demand], [2, vacate], [5, stopCollector]]),
   serviceMethodById: new Map([[2, certErr]]),
   letterStatusById: new Map(),
   ledgerTypeBySlug: new Map(),
   productBySlug: new Map(products.map((p) => [p.slug, p])),
   productById: new Map(products.map((p) => [p.id, p])),
-  rule: (s, n) => (s === 43 && n === 1 ? rule : s === 43 && n === 2 ? vacateRule : undefined),
+  rule: (s, n) => (s === 43 && n === 1 ? rule : s === 43 && n === 2 ? vacateRule : s === 43 && n === 5 ? stopRule : undefined),
 };
 
 beforeAll(() => __setRegistryForTests(fixture));
@@ -76,5 +82,14 @@ describe("buildQuote (verdict engine)", () => {
     try { buildQuote({ ...base, stateCode: "CA" }); } catch (e) {
       expect((e as QuoteError).code).toBe("no_rule");
     }
+  });
+});
+
+describe("buildQuote: debt-collector stop letter", () => {
+  it("offers only the $14.99 certified stop letter and needs no first-party attestation", () => {
+    const q = buildQuote({ stateCode: "TX", noticeTypeSlug: "stop_contact_collector" });
+    expect(q.products).toEqual([{ slug: "stop_collector_certified", name: "Debt Collector Stop Letter — Certified + Evidence Pack", priceCents: 1499 }]);
+    expect(q.statuteCite).toBe("15 U.S.C. § 1692c(c)");
+    expect(q.reviewed).toBe(false);
   });
 });

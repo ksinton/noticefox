@@ -6,7 +6,7 @@ import { loadLetterDraft, dispatchLetterMail, renderFinalHtml } from "./fulfillm
 import { resolveRule } from "./rules.js";
 import { renderHtmlToPdf } from "./preview.js";
 import { mockProviders, realProviders } from "../providers/index.js";
-import { confirmationRequestEmail, ownerAlertEmail } from "./emails.js";
+import { confirmationRequestEmail, ownerAlertEmail, presuitWaitOverEmail } from "./emails.js";
 import type { MailRequest } from "../providers/mail.js";
 
 let appOrigin = "http://localhost:3000";
@@ -46,6 +46,24 @@ export function registerSequenceProcessors(o: { appOrigin: string; ownerAlertEma
         description: `NoticeFox notice #${job.letter_id} (${mailClass})`, idemSuffix: `${job.id}_${mailClass}`,
       });
     }
+  });
+
+  // Pre-suit deadline tracker: tell the sender the statutory waiting period is over.
+  registerProcessor("followup_reminder", async (job) => {
+    const payload = asJson<{ type?: string; waitDays?: number }>(job.payload_json) ?? {};
+    if (!job.letter_id || payload.type !== "presuit_wait_over") return;
+    const ctx = await loadLetterDraft(job.letter_id);
+    if (!ctx || ctx.draft.kind !== "presuit") return;
+    const rule = resolveRule(ctx.draft.facts.stateCode, ctx.draft.facts.noticeTypeSlug);
+    const providers = ctx.testMode ? mockProviders() : realProviders();
+    const m = presuitWaitOverEmail({
+      businessName: ctx.draft.facts.business.name, waitDays: payload.waitDays ?? rule?.waitDays ?? 30,
+      statute: rule?.cfg.statute ?? "state law", testMode: ctx.testMode,
+    });
+    await providers.email.send({ to: ctx.email, subject: m.subject, html: m.html });
+    await exec(
+      "INSERT INTO letter_events (letter_id, status_id, source_id, payload_json, occurred_at) VALUES (?, 3, 2, JSON_OBJECT('event','presuit_wait_over_emailed'), NOW(3))",
+      [job.letter_id]);
   });
 
   registerProcessor("send_confirmation_request", async (job) => {

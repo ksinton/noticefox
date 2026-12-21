@@ -9,7 +9,8 @@
     "build": "tsup",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "admin:create": "tsx scripts/create-admin.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.2",

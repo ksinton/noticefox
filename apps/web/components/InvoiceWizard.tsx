@@ -12,6 +12,7 @@ import {
   INVOICE_STEPS, FULL_SEQUENCE, type PartyDraft,
 } from "@/lib/store";
 import PreviewModal from "@/components/PreviewModal";
+import LegalAcknowledgment from "@/components/LegalAcknowledgment";
 
 const STEP_LABELS: Record<string, string> = {
   state: "State", amount: "Amount", timeline: "Timeline",
@@ -108,7 +109,7 @@ export default function InvoiceWizard() {
     if (!facts) return;
     w.set({ loading: true, quoteError: null });
     try {
-      const res = await postCheckout({ productSlug: w.productSlug, draft: { kind: "invoice", facts } });
+      const res = await postCheckout({ productSlug: w.productSlug, draft: { kind: "invoice", facts }, uplAcknowledged: true });
       if (res.url) { window.location.assign(res.url); return; }
       window.location.assign(`/checkout/success?ref=${encodeURIComponent(res.ref)}`);
     } catch (e) {
@@ -484,6 +485,8 @@ function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => voi
   const w = useWizard();
   const product = w.quote?.products.find((p) => p.slug === w.productSlug) ?? w.quote?.products[0];
   // The full-size modal opens itself the moment a freshly rendered PDF lands.
+  // Required acknowledgment; checkout() is only reachable once it is ticked.
+  const [ack, setAck] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   useEffect(() => { if (w.previewUrl) setZoomed(true); }, [w.previewUrl]);
   return (
@@ -507,7 +510,8 @@ function Preview({ back, onCheckout }: { back: () => void; onCheckout: () => voi
         </div>
       )}
       {w.quoteError && <p className="mt-3 text-sm text-red-600">{w.quoteError}</p>}
-      <button onClick={onCheckout} disabled={w.loading || !product} data-testid="checkout"
+      <LegalAcknowledgment checked={ack} onChange={setAck} />
+      <button onClick={onCheckout} disabled={!ack || w.loading || !product} data-testid="checkout"
         className="mt-6 w-full rounded-lg bg-fox py-3 font-semibold text-white enabled:hover:bg-fox-dark disabled:opacity-40">
         {w.loading ? "Taking you to checkout…" : `Send it certified — ${product ? centsToUsd(product.priceCents) : ""}`}
       </button>

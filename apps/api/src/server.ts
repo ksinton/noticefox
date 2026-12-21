@@ -18,6 +18,9 @@ import { configureTxLog } from "./services/txlog.js";
 import { configurePii } from "./services/pii.js";
 import { configureFulfillment } from "./services/fulfillment.js";
 import { registerSequenceProcessors } from "./services/sequenceProcessors.js";
+import { configureAdminAuth } from "./services/adminAuth.js";
+import { configurePartyKeys } from "./services/partyKey.js";
+import { adminRoutes } from "./routes/admin.js";
 
 // Local dev: load the repo-root .env before validating. Node built-in, no deps.
 // In production (Railway) there is no .env and vars come from the environment —
@@ -50,6 +53,8 @@ configurePii(env.PII_ENC_KEY);
 configureProviders(env);
 configureFulfillment({ appOrigin: env.APP_ORIGIN, ownerAlertEmail: env.OWNER_ALERT_EMAIL });
 registerSequenceProcessors({ appOrigin: env.APP_ORIGIN, ownerAlertEmail: env.OWNER_ALERT_EMAIL });
+configureAdminAuth({ sessionSecret: env.ADMIN_SESSION_SECRET });
+configurePartyKeys(env.SESSION_SECRET);
 
 const app = Fastify({ logger: true });
 await app.register(cors, { origin: [env.APP_ORIGIN, env.ADMIN_ORIGIN], credentials: true });
@@ -62,6 +67,7 @@ await app.register(publicRoutes);
 await app.register(previewRoutes);
 await app.register(feedbackRoutes);
 await app.register(confirmationRoutes);
+await app.register(adminRoutes, { adminOrigin: env.ADMIN_ORIGIN, ownerAlertEmail: env.OWNER_ALERT_EMAIL, secureCookies: env.NODE_ENV === "production" });
 await app.register(checkoutRoutes, { appOrigin: env.APP_ORIGIN, allowTestModeCookie: env.ALLOW_TEST_MODE_COOKIE });
 startJobWorker();
 app.log.info({

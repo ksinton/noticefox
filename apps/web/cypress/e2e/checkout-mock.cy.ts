@@ -36,7 +36,10 @@ describe("invoice flow in test mode", () => {
     cy.get("[data-testid=preview-modal]").should("exist");   // opens full-size by itself
     cy.get("[data-testid=preview-close]").click();
     cy.get("[data-testid=preview-modal]").should("not.exist");
-    cy.get("[data-testid=checkout]").click();
+    // Required "no legal advice" acknowledgment: checkout stays disabled until ticked.
+    cy.get("[data-testid=checkout]").should("be.disabled");
+    cy.get("[data-testid=upl-ack]").check();
+    cy.get("[data-testid=checkout]").should("be.enabled").click();
 
     // Mock checkout page is served by the API
     cy.origin(Cypress.env("apiOrigin"), { args: { email } }, ({ email }) => {

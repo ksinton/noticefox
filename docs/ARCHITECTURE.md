@@ -320,7 +320,8 @@ appear on the chooser only as a link to the referral page.
      immigration, "expose", "go public", and any money demand paired with those.
    - Harassment letter: the fixed template may say the sender intends to seek a protective
      order and report contact to law enforcement; user text may not add threats, and any
-     money or property demand is blocked outright.
+     money or property demand is blocked outright. As built, the letter has no free text;
+     the two names are screened for threat words too ("hurt", "kill", "or else"…).
    - Labels such as "thief" or "fraud" in user text are flagged; facts render as "I state that…".
    - A block returns a plain-language reason in the wizard. A borderline match writes a
      `review_queue` row (table exists) and holds the letter for admin review.
@@ -340,11 +341,14 @@ appear on the chooser only as a link to the referral page.
 
 ### 18.4 Personal harassment and threats letter
 
-- **Return address.** The mail `from` is always Notice Fox's own mailing address (Kim has
-  supplied it). It lives only in env config (`NOTICEFOX_RETURN_ADDRESS_JSON`, zod-validated
-  at boot, required when the mail provider is Lob), never in the repo, because the repo is
-  public. The letter body never prints the sender's address. A sender enrolled in an
-  address confidentiality program may enter their substitute address for our records.
+- **Return address.** The mail `from` is always Notice Fox's own mailing address, stored in
+  the database (Kim, Dec 20 2026), not in env or code: a new `app_settings` table
+  (`setting_key`, `value_json`, `updated_by_admin_id`, `updated_at`), key `return_address`,
+  read straight from the database at use time (`services/settings.ts`), so a change applies
+  to the next letter. Kim edits it on an
+  admin **Settings** screen (AD17); each change writes `admin_audit` and emails the owner.
+  The value is never committed to the public repo: the migration creates the table empty,
+  and fulfilment refuses to mail a harassment letter while no return address is set.
   Returned mail comes to us; a returned letter sets status `returned` and emails the sender.
 - **Safety screen** (wizard step 1, before any facts): is the recipient a current or former
   partner, have they threatened violence, do they have access to weapons. Any yes shows the
@@ -421,7 +425,8 @@ a partner is signed. No fee split; partner terms need counsel.
 
 1. **Shared foundations** (18.2 items 1–3): migration, acknowledgment checkbox in the two
    existing wizards, attestation columns, new draft kinds. Small, and the existing flows
-   benefit immediately.
+   benefit immediately. *(Checkbox, migration 009 and attestation columns done Dec 20 2026;
+   draft kinds land with each letter type.)*
 2. **Debt-collector stop letter** (18.3): one template, no state variation; proves the new
    chooser, content screen and checkout kinds end to end.
 3. **Pre-suit notices** (18.6) for CA, MA, TX with the reminder job.
@@ -432,7 +437,9 @@ a partner is signed. No fee split; partner terms need counsel.
 7. **Attorney page** (18.7), any time; it is static.
 8. **Launch gate:** attorney review of every new template, the block list and the safety
    copy (Kim confirmed review will happen); pre-suit and protective-order rows
-   `reviewed = 1` for launch states; return address set in each environment's env.
+   `reviewed = 1` for launch states; return address entered on the admin Settings screen
+   in each environment. The Settings screen needs admin login (§11), which is not built
+   yet, so admin login moves ahead of the harassment letter.
 
 ### 18.10 Not code, but blocks launch
 

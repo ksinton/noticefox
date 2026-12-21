@@ -38,7 +38,10 @@ describe("landlord free kit in test mode", () => {
     cy.get("[data-testid=preview-close]").click();
     cy.get("[data-testid=preview-modal]").should("not.exist");
     cy.get("[data-testid=kit-email]").clear().type(email);
-    cy.get("[data-testid=checkout]").click();
+    // Required "no legal advice" acknowledgment: checkout stays disabled until ticked.
+    cy.get("[data-testid=checkout]").should("be.disabled");
+    cy.get("[data-testid=upl-ack]").check();
+    cy.get("[data-testid=checkout]").should("be.enabled").click();
 
     cy.location("pathname").should("eq", "/checkout/success");
     cy.get("[data-testid=success-title]", { timeout: 30000 }).should("contain", "on its way");

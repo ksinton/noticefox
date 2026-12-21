@@ -88,3 +88,76 @@ export async function postSequenceConfirmation(token: string, stillUnpaid: boole
   const j = await r.json().catch(() => ({}));
   return r.ok ? j : { ok: false, detail: j?.detail ?? `failed: ${r.status}` };
 }
+
+// ---- Debt-collector stop letter (consumer side; no first-party attestation)
+export async function postStopCollectorQuote(stateCode: string): Promise<QuoteResponse> {
+  const r = await fetch(`${API}/v1/quotes`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ stateCode, noticeTypeSlug: "stop_contact_collector" }),
+  });
+  if (!r.ok) {
+    const p = await r.json().catch(() => null);
+    throw new Error(p?.detail ?? `quote failed: ${r.status}`);
+  }
+  return r.json();
+}
+
+export async function postStopCollectorPreview(body: import("@noticefox/shared").StopCollectorRequest): Promise<Blob> {
+  const r = await fetch(`${API}/v1/previews`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const p = await r.json().catch(() => null);
+    throw new Error(p?.detail ?? `preview failed: ${r.status}`);
+  }
+  return r.blob();
+}
+
+// ---- Statutory pre-suit notices (CA CLRA, MA 93A, TX DTPA)
+export async function postPresuitQuote(stateCode: string, noticeTypeSlug: string): Promise<QuoteResponse> {
+  const r = await fetch(`${API}/v1/quotes`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ stateCode, noticeTypeSlug }),
+  });
+  if (!r.ok) {
+    const p = await r.json().catch(() => null);
+    throw new Error(p?.detail ?? `quote failed: ${r.status}`);
+  }
+  return r.json();
+}
+
+export async function postPresuitPreview(body: import("@noticefox/shared").PresuitRequest): Promise<Blob> {
+  const r = await fetch(`${API}/v1/previews`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const p = await r.json().catch(() => null);
+    throw new Error(p?.detail ?? `preview failed: ${r.status}`);
+  }
+  return r.blob();
+}
+
+// ---- Harassment / threats stop-contact letter
+export async function postStopPersonalQuote(stateCode: string): Promise<QuoteResponse> {
+  return postPresuitQuote(stateCode, "stop_contact_personal");   // same consumer-side quote call
+}
+
+export async function postStopPersonalPreview(body: import("@noticefox/shared").StopPersonalRequest): Promise<Blob> {
+  const r = await fetch(`${API}/v1/previews`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const p = await r.json().catch(() => null);
+    throw new Error(p?.detail ?? `preview failed: ${r.status}`);
+  }
+  return r.blob();
+}
+

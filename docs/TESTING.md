@@ -216,7 +216,151 @@ It works by breaking the PDF renderer on purpose.
 
 ---
 
-## 9. Automated tests
+## 9. Required "no legal advice" checkbox (every order)
+
+Added Dec 20 2026. Run `pnpm migrate` first (applies `009_upl_acknowledgment.sql`).
+
+1. Go through the invoice wizard to the **Preview** screen (sections 2–3).
+2. Look below the letter: there is a box reading "I understand NoticeFox is not a law firm,
+   does not give legal advice, and only provides templates and sends mail."
+3. **Works if:** the "Send it certified" button is greyed out and does nothing until you
+   tick the box, and works once you do.
+4. Do the same in the landlord wizard, both a mailed state (TX) and a free-kit state (CA):
+   the button stays greyed out until the box is ticked.
+5. Finish one mock checkout (section 4). In phpMyAdmin (http://localhost:8080), open the
+   `noticefox` database and run:
+   `SELECT id, upl_ack_at, upl_ack_version_id FROM letters ORDER BY id DESC LIMIT 1;`
+   **Works if:** `upl_ack_at` shows the time you ticked through checkout and
+   `upl_ack_version_id` is `1`. The table `lu_disclaimer_versions` row 1 holds the exact wording.
+6. The receipt email in the test inbox ends with the same wording.
+
+---
+
+## 10. Debt-collector stop letter
+
+Added Dec 20 2026. Run `pnpm migrate` first (applies `010_stop_collector_letter.sql`).
+
+1. Open http://localhost:3000/stop-contact/. **Works if:** you see three choices; only
+   "A debt collector" is clickable (the other two say "Coming soon").
+2. Click **A debt collector**. On the first step, **Continue** stays greyed out until you
+   tick "A debt collector is contacting me about a debt they say I owe…".
+3. Fill in a collection agency and address, then an account number such as `AR-99812`,
+   then your own details, and click **Preview my letter — free**.
+4. **Works if:** the letter preview opens. It cites 15 U.S.C. § 1692c(c), names the account
+   number, says it is not an acknowledgment of the debt, carries the dashed DRAFT banner
+   (the template hasn't had attorney review yet), and fits on one page.
+5. Go back and change the account number to `call the police`, then preview again.
+   **Works if:** you get a red message saying letters can't mention police, criminal
+   charges, immigration or exposing someone.
+6. Put the real number back, preview, tick the legal checkbox, and click
+   **Send it certified — $14.99**. Pay on the mock page.
+7. **Works if:** the success page says it's on its way, and the test inbox
+   (http://localhost:4000/v1/mock/outbox?to=your-email) has the "would have been mailed"
+   copy and a receipt whose "What happens next" talks about keeping a record of any further
+   contact, not about small claims.
+8. Optional, in phpMyAdmin:
+   `SELECT notice_type_id, product_id, fdcpa_attested_at, attestations_json FROM letters ORDER BY id DESC LIMIT 1;`
+   **Works if:** `notice_type_id` 5, `product_id` 7, `fdcpa_attested_at` empty (this is not a
+   first-party business letter) and `attestations_json` filled in (encrypted).
+
+---
+
+## 11. Pre-suit notices (California, Massachusetts, Texas)
+
+Added Dec 20 2026. Run `pnpm migrate` first (applies `011_presuit_notices.sql`).
+
+1. Open http://localhost:3000/stop-contact/ and click **A business that wronged me**.
+2. Pick **Massachusetts — Chapter 93A**. Fill in a business in MA, a transaction date,
+   what happened (at least a sentence), how it affected you, what you want, and an amount.
+   **Works if:** on "Your ask", **Continue** stays greyed out until you enter an amount (MA
+   requires one).
+3. Fill in your details and tick "The facts in this notice are true…". Preview.
+   **Works if:** the notice cites Chapter 93A, has headings for the act, the injury and what
+   you're asking for, shows your amount, says 30 days "from the mailing or delivery", and has
+   the DRAFT banner.
+4. Tick the legal checkbox and pay **$29.99** on the mock page.
+   **Works if:** the receipt in the test inbox says the business has 30 days and names the
+   date we'll email you (today + 35 days: 30 days plus 5 for delivery).
+5. Repeat with **Texas**: the "Your ask" step asks for economic damages (required), mental
+   anguish and expenses; the notice shows a table with a total and says 60 days.
+6. Repeat with **California**: on the business step, a non-California address shows a red
+   warning and you can't continue until the address is in CA and you tick the address
+   confirmation. The notice cites § 1782(a) and § 1770 and demands the business correct,
+   repair, replace or otherwise fix the problem.
+7. Typing "I'll call the police" into "What the business did" and previewing gives the red
+   "Letters can't mention police…" message.
+8. Reminder email, optional: in phpMyAdmin run
+   `UPDATE scheduled_jobs SET run_at = NOW() WHERE kind_id = 2 AND status_id = 1;`
+   and wait about a minute with `pnpm dev` running. **Works if:** the test inbox gets
+   "The 30-day period for your notice to … should be over".
+
+---
+
+## 12. Admin sign-in and the return-address setting
+
+Added Dec 20 2026. Run `pnpm install` (adds the QR-code library) and `pnpm migrate`
+(applies `012_admin_login_settings.sql`). You need an authenticator app on your phone
+(Google Authenticator, 1Password, Authy…).
+
+1. Make yourself an admin (one time; use your own email):
+   `pnpm --filter @noticefox/api admin:create you@example.com "Your Name"`
+2. Open http://localhost:3100, enter that email and click **Email me a sign-in link**.
+   With mock email, the link is in the test inbox:
+   http://localhost:4000/v1/mock/outbox?to=you@example.com
+3. Open the link. **Works if:** first time, you see a QR code and a key. Scan it with
+   your authenticator app and enter the 6-digit code. A wrong code shows a red message;
+   the right one signs you in.
+4. Click **Settings: return address**. **Works if:** it says "Not set yet". Enter the
+   Notice Fox mailing address and a reason, and save. **Works if:** "Saved…" appears, the
+   address is still there after a reload, and the test inbox for the owner alert email
+   (OWNER_ALERT_EMAIL in `.env`) has "Return address changed".
+5. Open the sign-in link a second time. **Works if:** it says the link has expired or was
+   already used.
+6. Sign out, then open http://localhost:4000/v1/admin/settings/return-address in the
+   browser. **Works if:** it answers "Please sign in." (401).
+7. Optional, in phpMyAdmin: `SELECT * FROM admin_audit;` shows the sign-in, the
+   authenticator enrolment and the setting change with your reason.
+
+---
+
+## 13. Harassment stop-contact letter
+
+Added Dec 20 2026. Run `pnpm migrate` (applies `013_stop_personal_letter.sql`). Do section 12
+first: this letter is mailed from the Notice Fox return address, so it is switched off until
+that address is saved in admin Settings.
+
+1. Open http://localhost:3000/stop-contact/ and click **Harassment or threats**.
+   **Works if:** you land on `/wizard/stop-harassment/` with step chips Safety, Them,
+   Contact, You, Checks.
+2. Safety: answer **Yes** to "Have they threatened to hurt you…". **Works if:** a warning
+   with the National Domestic Violence Hotline (1-800-799-7233, text START to 88788)
+   appears, and the button reads "I understand, continue" (it never blocks you).
+3. Them: enter a made-up person and address. Contact: pick a relationship and at least
+   one way they contact you. You: enter your own name and address.
+4. Checks: **Works if:** you can't continue until all four boxes and the misuse-warning
+   box are ticked, and the misuse warning says Notice Fox keeps a record of the sender.
+5. Preview. **Works if:** the letter shows the other person's name and address, the date,
+   "stop all contact with me", the ways of contact you picked, "Do not reply", your
+   name as signature, a "DRAFT — PENDING ATTORNEY REVIEW" box, and **nowhere your
+   address**. Untick "Include: If you contact me again…" on the Contact step and preview
+   again: that sentence is gone.
+6. Tick the legal box, pay on the mock page. **Works if:** "on its way" appears and the
+   receipt in the test inbox has the safety next steps and the hotline number.
+7. One letter per person: go back through the wizard with the **same** recipient and
+   your same details and try to pay. **Works if:** a message says you've already sent
+   this person a stop-contact letter, and no payment page opens.
+8. Different sender, same recipient: change only your name and send. **Works if:** it
+   goes through, and in phpMyAdmin `SELECT * FROM review_queue ORDER BY id DESC LIMIT 1;`
+   shows that letter with reason 5 (repeat recipient).
+9. Threat in a name: put "Jordan or else" as their name and preview. **Works if:** you see
+   "Letters can't contain threats…" and no preview.
+10. Optional: delete the return address row
+    (`DELETE FROM app_settings WHERE setting_key = 'return_address';`), try to pay, and
+    you should see "temporarily unavailable". Save it again in admin Settings afterwards.
+
+---
+
+## 14. Automated tests
 
 With the database running (`docker compose up -d`):
 
@@ -231,8 +375,11 @@ With `pnpm dev` running in another Terminal window:
 pnpm --filter @noticefox/web test:e2e   # browser tests (Cypress), headless
 ```
 
-**Works if:** both Cypress specs pass: `checkout-mock.cy.ts` (sections 2–4 automatically)
-and `landlord-kit.cy.ts` (section 6A). To watch them drive a browser, use
+**Works if:** all five Cypress specs pass: `checkout-mock.cy.ts` (sections 2–4 automatically),
+`landlord-kit.cy.ts` (section 6A), `stop-collector.cy.ts` (section 10), `presuit.cy.ts`
+(section 11, Massachusetts) and `stop-personal.cy.ts` (section 13; needs the return address
+from section 12 saved first). Each also checks that checkout stays disabled until
+the legal checkbox (section 9) is ticked. To watch them drive a browser, use
 `pnpm --filter @noticefox/web test:e2e:open` instead.
 
 ---

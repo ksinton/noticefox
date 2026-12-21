@@ -8,7 +8,7 @@ should do and why → research side; how it is built and what state it is in →
 NoticeFox (noticefox.com, owner Kim Sinton) sends court-ready legal notices: unpaid-invoice
 demand letters and landlord pay-or-quit notices, generated per state, mailed certified
 through a print partner, with proof. One engine, three doors: web wizard (built), MCP
-server (not built), SMS bot (not built), plus an admin console (placeholder only).
+server (not built), SMS bot (not built), plus an admin console (login and Settings only).
 
 ## Status — last updated 2026-12-20
 
@@ -27,10 +27,13 @@ files in `apps/api/test` · 2 Cypress specs.
 stop letter, harassment and threats letter (with free contact log and protective-order kit),
 CA/MA/TX pre-suit notices, attorney referral page, and a required "not legal advice"
 checkbox on every order. Spec and build order: `docs/ARCHITECTURE.md` §18; checklist:
-`STATUS.md` §8. Unwatermarked previews were committed in `2677245`.
+`STATUS.md` §8. Done so far: the required checkbox on every order (migration 009,
+`LegalAcknowledgment.tsx`) the debt-collector stop letter (migration 010, `/stop-contact`) and the CA/MA/TX pre-suit
+notices (migration 011, `/wizard/presuit/`), and admin login + the Settings screen for the
+harassment-letter return address (migration 012), and the harassment stop-contact letter
+(migration 013, `/wizard/stop-harassment/`). Unwatermarked previews were committed in `2677245`.
 
-**Not built:** magic-link auth + customer dashboard · admin console (login page is a
-placeholder) · MCP endpoint · SMS bot · evidence packs + R2 storage · Lob/Stripe webhook
+**Not built:** magic-link auth + customer dashboard · admin console beyond login and Settings · MCP endpoint · SMS bot · evidence packs + R2 storage · Lob/Stripe webhook
 handling beyond `checkout.session.completed` · credit packs at checkout · txlog replay
 (deliberately deferred) · SEO state pages · Railway deploy · GitHub remote (none configured
 as of this date; check `git remote -v`).
@@ -49,6 +52,7 @@ npx playwright install chromium   # once; PDF rendering
 pnpm dev                     # web :3000 · admin :3100 · api :4000
 pnpm typecheck && pnpm test  # tsc everywhere, Vitest in apps/api
 pnpm --filter @noticefox/web test:e2e   # Cypress; needs pnpm dev running
+pnpm --filter @noticefox/api admin:create you@example.com "Name"   # add an admin (then sign in at :3100)
 pnpm build                   # tsup (api) + next export (web, admin)
 ```
 
@@ -77,7 +81,7 @@ apps/api/src/
   providers/           payments (stripe|mock) · mail (lob|mock) · email (resend|mock) · index (selection)
 apps/web/              Next 15 static export. app/ pages, components/{Invoice,Landlord}Wizard.tsx,
                        lib/{store,landlordStore}.ts (zustand, sessionStorage), lib/api.ts (only fetch layer)
-apps/admin/            placeholder
+apps/admin/            login (magic link + authenticator code) and Settings; routes in apps/api/src/routes/admin.ts
 packages/shared/src/   zod schemas + types shared by web and api (env, quotes, previews, landlord, checkout, deadlines, money, states)
 packages/db/           migrations 001–008, migrate.mjs, mysql2 helpers (query, queryOne, exec, withTransaction, asJson)
 docs/ARCHITECTURE.md   living spec (v1.3). docs/archive/ holds superseded docs.
@@ -120,10 +124,13 @@ The reasoning is in `../noticefox-research/CLAUDE.md`. Do not loosen any of thes
 - The final letter of a sequence is created `blocked` and runs only after the landlord
   confirms rent is still unpaid. A follow-up step with no reviewed template is never mailed;
   it alerts the owner instead (Iowa's second notice is in this state).
-- "Not a law firm / not legal advice" on every surface. Planned: a required acknowledgment
-  checkbox on every order, stored with a timestamp and wording version (§18.2).
-- Planned for harassment letters: Notice Fox return address only, never the sender's; no
-  money demand; one letter per recipient; the user always picks the letter type (§18).
+- "Not a law firm / not legal advice" on every surface. Every order requires the
+  acknowledgment checkbox (`uplAcknowledged: z.literal(true)`); the time and wording version
+  are stored on `checkout_sessions` and `letters`. New wording = new `lu_disclaimer_versions`
+  row + bump `UPL_ACK_VERSION` in `packages/shared/src/disclaimer.ts`; never edit row 1.
+- Harassment letters: Notice Fox return address only (from `app_settings`), never the
+  sender's; no money demand; no free text in the letter; one letter per sender per recipient
+  (`letters.sender_key`/`recipient_key`); the user always picks the letter type (§18).
 - `ALLOW_TEST_MODE_COOKIE` must be false in production; the API refuses to boot otherwise.
 
 ## Products (lu_products)
@@ -136,9 +143,12 @@ The reasoning is in `../noticefox-research/CLAUDE.md`. Do not loosen any of thes
 | `notice_full_service` | $34.99 | landlord states with a multi-step sequence (Iowa) |
 | `notice_prepare_kit` | $0 + optional donation | prepare-only landlord states |
 | `pack_50_earlybird` | $50 → $65 credit | seeded, not purchasable yet |
+| `stop_collector_certified` | $14.99 | debt-collector stop letter (certified + evidence pack) |
+| `presuit_notice` | $29.99 | CA CLRA / MA 93A / TX DTPA pre-suit notice + deadline reminder |
+| `stop_personal_certified` | $19.99 | harassment stop-contact letter, mailed from Notice Fox's address |
 
-Planned (ARCHITECTURE.md §18, not seeded yet): `stop_collector_certified` $14.99,
-`stop_personal_certified` $19.99, `presuit_notice` $29.99, `protective_order_kit` $0 (no donation ask).
+
+Planned (ARCHITECTURE.md §18, not seeded yet): `protective_order_kit` $0 (no donation ask).
 
 ## Mock rails and testing
 

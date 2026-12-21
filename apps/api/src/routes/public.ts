@@ -13,7 +13,13 @@ export async function publicRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/stats", async () => ({ lettersSent: await lettersSent() }));
 
   app.post("/v1/quotes", async (req, reply) => {
-    const parsed = quoteRequestSchema.safeParse(req.body);
+    // The consumer's stop letter to a debt collector is not a first-party business
+    // notice, so it is quoted without the firstParty attestation. Every other type
+    // still requires it.
+    const slug = (req.body as { noticeTypeSlug?: string } | null)?.noticeTypeSlug ?? "";
+    // Consumer-side letters (stop letter, pre-suit notices) are not first-party collection.
+    const isConsumerStop = slug === "stop_contact_collector" || slug === "stop_contact_personal" || slug.startsWith("presuit_");
+    const parsed = (isConsumerStop ? quoteRequestSchema.omit({ firstParty: true }) : quoteRequestSchema).safeParse(req.body);
     if (!parsed.success) {
       return reply.status(400).send({
         type: "about:blank", title: "Invalid request", status: 400,

@@ -8,7 +8,9 @@ export class QuoteError extends Error {
   constructor(public code: string, message: string) { super(message); }
 }
 
-export function buildQuote(req: QuoteRequest, today = new Date()): QuoteResponse {
+/** firstParty is checked by the route schema for business notices; the consumer
+ *  stop letter has no first-party attestation, so the engine does not need it. */
+export function buildQuote(req: Omit<QuoteRequest, "firstParty">, today = new Date()): QuoteResponse {
   const lu = lookups();
 
   const state = lu.stateByCode.get(req.stateCode);
@@ -38,7 +40,10 @@ export function buildQuote(req: QuoteRequest, today = new Date()): QuoteResponse
   const weSend = rule.we_send === 1;
   const multiStep = !!rule.sequence_json;
   const productSlugs =
-    isLandlordNotice && !weSend ? ["notice_prepare_kit"]
+    noticeType.slug === "stop_contact_collector" ? ["stop_collector_certified"]
+    : (noticeType.slug ?? "").startsWith("presuit_") ? ["presuit_notice"]
+    : noticeType.slug === "stop_contact_personal" ? ["stop_personal_certified"]
+    : isLandlordNotice && !weSend ? ["notice_prepare_kit"]
     : isLandlordNotice && multiStep ? ["notice_full_service"]
     : ["letter_evidence", "letter_certified"];
   const products = productSlugs
