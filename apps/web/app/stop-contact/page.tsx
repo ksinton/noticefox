@@ -35,7 +35,8 @@ export default function StopContactChooser() {
         <Link href="/protective-order-kit/" data-testid="choose-protective-kit" className="text-fox underline">free protective order kit</Link>{" "}
         points you to the right court forms and builds a dated log of what has happened.</p>
       <p className="mt-8 text-xs text-slate-400">
-        Copyright, trademark, defamation or non-compete matters need a lawyer; we don’t send those letters.
+        Copyright, trademark, defamation or non-compete matters need a lawyer; we don’t send those letters.{" "}
+        <Link href="/attorney-letters/" data-testid="attorney-link" className="underline">Where to get help</Link>.
         NoticeFox is not a law firm and does not provide legal advice.
       </p>
     </main>

@@ -32,7 +32,8 @@ checkbox on every order. Spec and build order: `docs/ARCHITECTURE.md` §18; chec
 notices (migration 011, `/wizard/presuit/`), and admin login + the Settings screen for the
 harassment-letter return address (migration 012), the harassment stop-contact letter
 (migration 013, `/wizard/stop-harassment/`), and the free protective-order kit (migration 014,
-`/protective-order-kit/`, stateless: nothing saved). Unwatermarked previews were committed in `2677245`.
+`/protective-order-kit/`, stateless: nothing saved), the attorney waitlist page
+(`/attorney-letters/`), and attorney sign-off on the new letter templates (migration 015). Unwatermarked previews were committed in `2677245`.
 
 **Not built:** magic-link auth + customer dashboard · admin console beyond login and Settings · MCP endpoint · SMS bot · evidence packs + R2 storage · Lob/Stripe webhook
 handling beyond `checkout.session.completed` · credit packs at checkout · txlog replay

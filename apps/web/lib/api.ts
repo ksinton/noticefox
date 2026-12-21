@@ -181,3 +181,17 @@ export async function postProtectiveKit(body: import("@noticefox/shared").Protec
   }
   return r.blob();
 }
+
+/** Attorney-tier waitlist (ARCHITECTURE.md §18.7): stored as feedback with
+ *  context 'attorney_waitlist' until a partner firm is signed. */
+export async function postAttorneyWaitlist(body: { email: string; stateCode: string; matter: string }): Promise<void> {
+  const r = await fetch(`${API}/v1/feedback`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: body.email, stateCode: body.stateCode, context: "attorney_waitlist", message: `matter: ${body.matter}` }),
+  });
+  if (!r.ok) {
+    const p = await r.json().catch(() => null);
+    throw new Error(r.status === 429 ? "Too many tries. Please wait a minute and try again." : p?.detail ?? `sign-up failed: ${r.status}`);
+  }
+}

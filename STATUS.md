@@ -197,13 +197,18 @@ Kim approved one combined launch. Build order follows §18.9; nothing below is b
       step; pre-suit "date you dealt with the business" with examples and a CA/TX purchase note
 - [ ] Contact log (free): `contact_log_entries`, screenshots on R2. **Blocked on magic-link auth
       and the dashboard (§2).**
-- [ ] Attorney-tier page with waitlist via `/v1/feedback`
-- [ ] Launch gate: attorney review of new templates, block list and safety copy; launch-state
-      rows `reviewed = 1`; return address entered in admin Settings per environment (Kim supplied it)
+- [x] **Attorney-tier page** `/attorney-letters/` (2026-12-21) with waitlist stored via `/v1/feedback`
+      (`context = 'attorney_waitlist'`, matter type only, no case details), linked from the chooser;
+      Cypress `attorney-waitlist.cy.ts`, TESTING.md §15
+- [~] Launch gate: attorney review of the new letter templates done (Kim, 2026-12-21; migration 015
+      sets `reviewed = 1` for types 5–9). Still open: protective-order court rows (`lu_protective_orders`
+      `reviewed = 0`); California pre-suit return receipt (attorneys: "it depends"; USPS allows paper +
+      electronic together, but Lob offers electronic only); return address entered in admin Settings
+      per environment
 
 ## Next up, in order
 
-1. Cease and desist letter types in §8 order: the attorney waitlist page next (contact log waits on accounts).
+1. Cease and desist: decide the California return-receipt route; the contact log waits on customer accounts (§2).
 2. Create the GitHub remote, push `develop`/`main`, confirm CI is green.
 3. Real Stripe/Lob/Resend test keys + Railway dev environment.
 4. Magic-link auth + customer dashboard (A1–A3, A7) + `/v1/letters` endpoints.

@@ -251,8 +251,8 @@ Added Dec 20 2026. Run `pnpm migrate` first (applies `010_stop_collector_letter.
    optional: leave it blank once and the letter says "any debt you have contacted me about"
    instead.)
 4. **Works if:** the letter preview opens. It cites 15 U.S.C. § 1692c(c), names the account
-   number, says it is not an acknowledgment of the debt, carries the dashed DRAFT banner
-   (the template hasn't had attorney review yet), and fits on one page.
+   number, says it is not an acknowledgment of the debt, has **no** DRAFT banner (attorney
+   review done, migration 015), and fits on one page.
 5. Go back and change the account number to `call the police`, then preview again.
    **Works if:** you get a red message saying letters can't mention police, criminal
    charges, immigration or exposing someone.
@@ -283,7 +283,7 @@ Added Dec 20 2026. Run `pnpm migrate` first (applies `011_presuit_notices.sql`).
 3. Fill in your details and tick "The facts in this notice are true…". Preview.
    **Works if:** the notice cites Chapter 93A, has headings for the act, the injury and what
    you're asking for, shows your amount, says 30 days "from the mailing or delivery", and has
-   the DRAFT banner.
+   no DRAFT banner.
 4. Tick the legal checkbox and pay **$29.99** on the mock page.
    **Works if:** the receipt in the test inbox says the business has 30 days and names the
    date we'll email you (today + 35 days: 30 days plus 5 for delivery).
@@ -348,7 +348,7 @@ that address is saved in admin Settings.
    box are ticked, and the misuse warning says Notice Fox keeps a record of the sender.
 5. Preview. **Works if:** the letter shows the other person's name and address, the date,
    "stop all contact with me", the ways of contact you picked, "Do not reply", your
-   name as signature, a "DRAFT — PENDING ATTORNEY REVIEW" box, and **nowhere your
+   name as signature, no DRAFT box, and **nowhere your
    address**. Untick "Include: If you contact me again…" on the Contact step and preview
    again: that sentence is gone.
 6. Tick the legal box, pay on the mock page. **Works if:** "on its way" appears and the
@@ -393,7 +393,23 @@ this kit is saved, so there's no payment and nothing to look up in the database 
 
 ---
 
-## 15. Automated tests
+## 15. Attorney letters page and waitlist
+
+Added Dec 21 2026. Also run `pnpm migrate` (applies `015_cd_templates_reviewed.sql`, which
+removes the DRAFT banner from the new letters; restart `pnpm dev` or wait a minute for it
+to show).
+
+1. Open http://localhost:3000/stop-contact/ and click **Where to get help** at the bottom.
+   **Works if:** `/attorney-letters/` lists the matters that need a lawyer (copyright,
+   trademark, defamation, non-compete, cases in court, criminal/immigration/family).
+2. Enter an email, a state and a kind of letter, and click **Join the waitlist**.
+   **Works if:** "You're on the list" appears.
+3. In phpMyAdmin: `SELECT email, state_code, context, message FROM feature_requests ORDER BY id DESC LIMIT 1;`
+   **Works if:** context is `attorney_waitlist` and message is like `matter: trademark`.
+
+---
+
+## 16. Automated tests
 
 With the database running (`docker compose up -d`):
 
@@ -408,11 +424,11 @@ With `pnpm dev` running in another Terminal window:
 pnpm --filter @noticefox/web test:e2e   # browser tests (Cypress), headless
 ```
 
-**Works if:** all six Cypress specs pass: `checkout-mock.cy.ts` (sections 2–4 automatically),
+**Works if:** all seven Cypress specs pass: `checkout-mock.cy.ts` (sections 2–4 automatically),
 `landlord-kit.cy.ts` (section 6A), `stop-collector.cy.ts` (section 10, incl. the
 unknown-caller page), `presuit.cy.ts` (section 11, Massachusetts), `stop-personal.cy.ts`
 (section 13; needs the return address from section 12 saved first) and `protective-kit.cy.ts`
-(section 14). The letter specs also check that checkout stays disabled until
+(section 14) and `attorney-waitlist.cy.ts` (section 15). The letter specs also check that checkout stays disabled until
 the legal checkbox (section 9) is ticked. To watch them drive a browser, use
 `pnpm --filter @noticefox/web test:e2e:open` instead.
 
