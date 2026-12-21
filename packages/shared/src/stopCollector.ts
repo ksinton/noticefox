@@ -11,8 +11,9 @@ export const stopCollectorRequestSchema = z.object({
   stateCode: z.string().length(2).toUpperCase(),
   collector: partySchema,
   consumer: partySchema,
-  /** Account or reference number the collector used, so they can match it. */
-  accountRef: z.string().min(1).max(60),
+  /** Account or reference number the collector used, so they can match it.
+   *  Optional: someone who has only had phone calls may not have one. */
+  accountRef: z.string().trim().max(60).optional(),
   originalCreditor: z.string().max(120).optional(),
   /** The sender confirms the collector is contacting them about a debt claimed
    *  against them, and that they are writing for themselves. */

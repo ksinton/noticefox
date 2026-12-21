@@ -161,3 +161,23 @@ export async function postStopPersonalPreview(body: import("@noticefox/shared").
   return r.blob();
 }
 
+
+export async function getProtectiveOrders(state: string, relationship: string): Promise<{ orders: import("@noticefox/shared").ProtectiveOrderInfo[] }> {
+  const q = new URLSearchParams({ state, relationship });
+  const r = await fetch(`${API}/v1/protective-orders?${q}`);
+  if (!r.ok) throw new Error(`lookup failed: ${r.status}`);
+  return r.json();
+}
+
+export async function postProtectiveKit(body: import("@noticefox/shared").ProtectiveKitRequest): Promise<Blob> {
+  const r = await fetch(`${API}/v1/protective-kit`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const p = await r.json().catch(() => null);
+    throw new Error(p?.detail ?? `kit failed: ${r.status}`);
+  }
+  return r.blob();
+}

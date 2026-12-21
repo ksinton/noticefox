@@ -48,14 +48,14 @@ ${draftBanner}
 <p class="right">${longDate(today)}</p>
 <div>${partyBlock(req.collector)}</div>
 
-<p class="re">RE: Request to stop communication — Account reference ${esc(req.accountRef)}${creditorLine}</p>
+<p class="re">RE: Request to stop communication${req.accountRef ? ` — Account reference ${esc(req.accountRef)}` : ""}${creditorLine}</p>
 
 <p>To whom it may concern:</p>
 
-<p>I am writing about the account referenced above, which you have contacted me about.
+<p>${req.accountRef ? "I am writing about the account referenced above, which you have contacted me about." : "I am writing about any debt you have contacted me about or are trying to collect from me."}
 Under section 805(c) of the Fair Debt Collection Practices Act, 15 U.S.C. § 1692c(c),
 I am notifying you in writing that I want you to <b>stop all further communication with me</b>
-about this account.</p>
+about ${req.accountRef ? "this account" : "any such debt"}.</p>
 
 <p>This includes telephone calls, letters, text messages, emails, voicemails and messages
 through social media, whether to me or to anyone else about me, except as the law permits.</p>

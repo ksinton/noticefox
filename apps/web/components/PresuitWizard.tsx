@@ -241,7 +241,16 @@ function StepFacts({ next, back, valid }: { next: () => void; back: () => void; 
         than labels like “scam” or “fraud”.
       </p>
       <div className="mt-5 space-y-4">
-        <label className="block text-sm font-semibold">Date of the purchase or transaction
+        <label className="block text-sm font-semibold">Date you dealt with the business
+          <span className="mt-0.5 block text-xs font-normal text-slate-500">
+            For example the day you bought something in a store or online, visited their location, signed up for a service, or
+            called them. If it went on over time, use the most important date and give the others below.
+            {w.law === "presuit_ma_93a"
+              ? " Massachusetts’ law doesn’t require that you bought anything."
+              : w.law
+                ? ` ${w.law === "presuit_ca_clra" ? "California’s" : "Texas’s"} law protects people who bought, leased or tried to buy or lease goods or services, so it may not cover a dealing with no purchase in mind.`
+                : ""}
+          </span>
           <input type="date" required value={w.transactionDate} onChange={(e) => w.set({ transactionDate: e.target.value })}
             data-testid="transaction-date" className="mt-1 block w-full rounded-lg border border-slate-300 p-3 font-normal" />
         </label>

@@ -135,6 +135,12 @@ export function adminMagicLinkEmail(o: { url: string }) {
 }
 
 /** "What happens next" for the harassment / threats stop letter. */
+export function stopPersonalNextSteps(appOrigin: string): string {
+  return STOP_PERSONAL_NEXT_STEPS +
+    ` Our <a href="${appOrigin}/protective-order-kit/">free protective order kit</a> shows which court order usually fits ` +
+    "and turns your record into a dated log you can attach to the forms.";
+}
+
 export const STOP_PERSONAL_NEXT_STEPS =
   "this letter is <b>not a court order</b> and does not protect you on its own. It was mailed from NoticeFox's address, " +
   "not yours, and we don't pass on replies. If the person contacts you again, write down the date, time and what " +

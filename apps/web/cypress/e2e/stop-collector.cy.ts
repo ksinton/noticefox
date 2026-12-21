@@ -45,6 +45,16 @@ describe("debt-collector stop letter in test mode", () => {
     });
   });
 
+  it("helps someone who only gets calls from an unknown collector", () => {
+    cy.visit("/stop-contact/");
+    cy.get("[data-testid=choose-unknown-caller]").click();
+    cy.location("pathname").should("eq", "/stop-contact/unknown-caller/");
+    cy.get("[data-testid=call-script]").should("contain", "Stop calling me");
+    cy.get("[data-testid=dnc-note]").should("contain", "only stops sales calls");
+    cy.get("[data-testid=start-collector-letter]").click();
+    cy.location("pathname").should("eq", "/wizard/stop-collector/");
+  });
+
   it("refuses a letter whose account reference mentions police", () => {
     cy.request({
       method: "POST", url: `${Cypress.env("apiOrigin")}/v1/previews`, failOnStatusCode: false,

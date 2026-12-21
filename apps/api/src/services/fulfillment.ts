@@ -30,7 +30,7 @@ import { resolveRule, type ResolvedRule } from "./rules.js";
 import { encrypt, encryptJson, decryptJson } from "./pii.js";
 import { txStart, txEnd } from "./txlog.js";
 import { scheduleSequenceForLetter, runDueJobs, planSequence, scheduleJob } from "./jobs.js";
-import { receiptEmail, fullServiceReceiptEmail, kitEmail, ownerAlertEmail, STOP_COLLECTOR_NEXT_STEPS, STOP_PERSONAL_NEXT_STEPS, presuitNextSteps } from "./emails.js";
+import { receiptEmail, fullServiceReceiptEmail, kitEmail, ownerAlertEmail, STOP_COLLECTOR_NEXT_STEPS, stopPersonalNextSteps, presuitNextSteps } from "./emails.js";
 import type { FastifyRequest } from "fastify";
 
 export const PAYMENT_PROVIDER = { stripe: 1, mock: 2, free: 3 } as const;
@@ -372,7 +372,7 @@ async function fulfillPaidSession(row: CheckoutRow): Promise<number> {
   // count from today (mailing) plus the rule's mail buffer, and say so in the email.
   let nextStepsHtml: string | undefined;
   if (draft.kind === "stop_collector") nextStepsHtml = STOP_COLLECTOR_NEXT_STEPS;
-  if (draft.kind === "stop_personal") nextStepsHtml = STOP_PERSONAL_NEXT_STEPS;
+  if (draft.kind === "stop_personal") nextStepsHtml = stopPersonalNextSteps(appOrigin);
   if (draft.kind === "presuit" && rule.waitDays !== null) {
     const waitOver = presuitWaitOverDate(new Date(), rule.waitDays, rule.cfg.mailBufferDays);
     await scheduleJob("followup_reminder", waitOver, letterId, { type: "presuit_wait_over", noticeTypeSlug: draft.facts.noticeTypeSlug, waitDays: rule.waitDays });

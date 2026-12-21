@@ -240,12 +240,16 @@ Added Dec 20 2026. Run `pnpm migrate` first (applies `009_upl_acknowledgment.sql
 
 Added Dec 20 2026. Run `pnpm migrate` first (applies `010_stop_collector_letter.sql`).
 
-1. Open http://localhost:3000/stop-contact/. **Works if:** you see three choices; only
-   "A debt collector" is clickable (the other two say "Coming soon").
+1. Open http://localhost:3000/stop-contact/. **Works if:** you see four choices, including
+   "Collection calls, and I don't know who's calling". Click that one. **Works if:** a free
+   page shows what to say on the call, explains the written notice they must mail, says the
+   Do Not Call Registry doesn't cover debt collectors, and its button opens the letter wizard.
 2. Click **A debt collector**. On the first step, **Continue** stays greyed out until you
    tick "A debt collector is contacting me about a debt they say I owe…".
 3. Fill in a collection agency and address, then an account number such as `AR-99812`,
-   then your own details, and click **Preview my letter — free**.
+   then your own details, and click **Preview my letter — free**. (The account number is
+   optional: leave it blank once and the letter says "any debt you have contacted me about"
+   instead.)
 4. **Works if:** the letter preview opens. It cites 15 U.S.C. § 1692c(c), names the account
    number, says it is not an acknowledgment of the debt, carries the dashed DRAFT banner
    (the template hasn't had attorney review yet), and fits on one page.
@@ -270,7 +274,9 @@ Added Dec 20 2026. Run `pnpm migrate` first (applies `010_stop_collector_letter.
 Added Dec 20 2026. Run `pnpm migrate` first (applies `011_presuit_notices.sql`).
 
 1. Open http://localhost:3000/stop-contact/ and click **A business that wronged me**.
-2. Pick **Massachusetts — Chapter 93A**. Fill in a business in MA, a transaction date,
+2. Pick **Massachusetts — Chapter 93A**. Fill in a business in MA, a date you dealt with the
+   business (the hint under it gives examples: buying, visiting, signing up, calling; for CA
+   and TX it adds that those laws cover buying or trying to buy),
    what happened (at least a sentence), how it affected you, what you want, and an amount.
    **Works if:** on "Your ask", **Continue** stays greyed out until you enter an amount (MA
    requires one).
@@ -334,7 +340,8 @@ that address is saved in admin Settings.
    Contact, You, Checks.
 2. Safety: answer **Yes** to "Have they threatened to hurt you…". **Works if:** a warning
    with the National Domestic Violence Hotline (1-800-799-7233, text START to 88788)
-   appears, and the button reads "I understand, continue" (it never blocks you).
+   appears, and the button reads "I understand, continue" (it never blocks you). A green line under it reminds them a written request often makes
+   the contact stop and helps with a protective order.
 3. Them: enter a made-up person and address. Contact: pick a relationship and at least
    one way they contact you. You: enter your own name and address.
 4. Checks: **Works if:** you can't continue until all four boxes and the misuse-warning
@@ -360,7 +367,33 @@ that address is saved in admin Settings.
 
 ---
 
-## 14. Automated tests
+## 14. Free protective order kit
+
+Added Dec 21 2026. Run `pnpm migrate` (applies `014_protective_order_kit.sql`). Nothing in
+this kit is saved, so there's no payment and nothing to look up in the database afterwards.
+
+1. Open http://localhost:3000/stop-contact/ and click **free protective order kit** under the
+   choices. **Works if:** you land on `/protective-order-kit/` with the hotline box and a
+   **Leave this site** button, and **Download my kit** is greyed out.
+2. Pick **California** and **A neighbor**. **Works if:** "Civil Harassment Restraining
+   Order" appears, marked "Usual order for this", with links to the court's forms and guide.
+   Try **Massachusetts** + neighbor (c. 258E harassment order) and **Texas** + a partner
+   (family or dating violence order, plus the stalking order marked "May also apply").
+3. Pick **Colorado**. **Works if:** a note says we have court details for CA, MA and TX so far.
+4. Back to California. Add two incidents with dates, a way of contact and what happened,
+   tick "I already sent them a written request…" and give a mailed date between the two.
+5. Click **Download my kit**. **Works if:** a PDF downloads with: the order details and court
+   links; a chronology in date order with your letter between the two incidents and blank
+   rows below; a police-report statement; the hotline; and the DRAFT box (court details
+   haven't had attorney review yet).
+6. Click **Leave this site**. **Works if:** the page jumps to a Google weather search and
+   the browser's Back button doesn't return to the kit.
+7. On the harassment letter's safety step, answer Yes to a question. **Works if:** the
+   warning now links to the free kit.
+
+---
+
+## 15. Automated tests
 
 With the database running (`docker compose up -d`):
 
@@ -375,10 +408,11 @@ With `pnpm dev` running in another Terminal window:
 pnpm --filter @noticefox/web test:e2e   # browser tests (Cypress), headless
 ```
 
-**Works if:** all five Cypress specs pass: `checkout-mock.cy.ts` (sections 2–4 automatically),
-`landlord-kit.cy.ts` (section 6A), `stop-collector.cy.ts` (section 10), `presuit.cy.ts`
-(section 11, Massachusetts) and `stop-personal.cy.ts` (section 13; needs the return address
-from section 12 saved first). Each also checks that checkout stays disabled until
+**Works if:** all six Cypress specs pass: `checkout-mock.cy.ts` (sections 2–4 automatically),
+`landlord-kit.cy.ts` (section 6A), `stop-collector.cy.ts` (section 10, incl. the
+unknown-caller page), `presuit.cy.ts` (section 11, Massachusetts), `stop-personal.cy.ts`
+(section 13; needs the return address from section 12 saved first) and `protective-kit.cy.ts`
+(section 14). The letter specs also check that checkout stays disabled until
 the legal checkbox (section 9) is ticked. To watch them drive a browser, use
 `pnpm --filter @noticefox/web test:e2e:open` instead.
 

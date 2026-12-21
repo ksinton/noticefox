@@ -385,6 +385,8 @@ appear on the chooser only as a link to the referral page.
   court's own forms, the certified letter and receipt as an exhibit, the contact log printed
   as a dated chronology, and a police-report version of the same chronology. Prepare-only,
   never mailed by us, `$0` with no donation ask.
+  As built (2026-12-21): stateless, nothing about the customer is stored, so no product row and
+  no order; the customer types the incident log into the page and it goes straight into the PDF.
 - **Contact log**: new table `contact_log_entries (id, user_id, letter_id NULL, occurred_at,
   channel_id → lu_contact_channels, note_enc, created_at)` plus `evidence_files` rows for
   screenshots (R2). Append-only; a correction is a new entry. **Needs customer accounts**

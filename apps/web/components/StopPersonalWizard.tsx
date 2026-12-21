@@ -241,9 +241,14 @@ function StepSafety({ next, valid }: { next: () => void; valid: boolean }) {
             them you are taking action. You may want to talk to an advocate first, or go straight to a protective order without
             sending a letter.</p>
           <Hotline />
-          <p className="mt-3 text-xs text-slate-500">A free kit to help you prepare a protective-order petition is coming soon.</p>
+          <p className="mt-3 text-sm">
+            <Link href="/protective-order-kit/" className="text-fox underline" data-testid="kit-link">Free protective order kit</Link>:
+            which court order usually fits, the court’s forms, and a dated log of what has happened.</p>
         </div>
       )}
+      <p className="mt-6 rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-900" data-testid="benefit-line">
+        For many people, a clear request in writing is what makes the contact stop, and if it doesn’t, the proof of delivery
+        helps you get a protective order.</p>
       <h3 className="mt-6 font-semibold">What this letter is, and isn’t</h3>
       <ul className="mt-2 space-y-1 text-sm text-slate-700">
         <li>✓ A clear, dated, written request to stop all contact, mailed certified so you can prove they received it.</li>

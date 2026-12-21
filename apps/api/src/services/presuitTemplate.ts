@@ -91,7 +91,7 @@ ${draftBanner}
 <div>${partyBlock(req.consumer)}</div>
 <p class="right">${longDate(today)}</p>
 <div>${partyBlock(req.business)}</div>
-<p class="re">RE: ${f.re}<br>Transaction date: ${longDate(req.transactionDate)}</p>
+<p class="re">RE: ${f.re}<br>Date of my dealings with you: ${longDate(req.transactionDate)}</p>
 <p>To whom it may concern:</p>
 <p>${f.opening}</p>
 <h3>${f.actHeading}</h3>

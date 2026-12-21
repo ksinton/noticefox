@@ -21,6 +21,7 @@ import { registerSequenceProcessors } from "./services/sequenceProcessors.js";
 import { configureAdminAuth } from "./services/adminAuth.js";
 import { configurePartyKeys } from "./services/partyKey.js";
 import { adminRoutes } from "./routes/admin.js";
+import { protectiveKitRoutes } from "./routes/protectiveKit.js";
 
 // Local dev: load the repo-root .env before validating. Node built-in, no deps.
 // In production (Railway) there is no .env and vars come from the environment —
@@ -66,6 +67,7 @@ await initRegistry(env.LOOKUP_POLL_SECONDS);
 await app.register(publicRoutes);
 await app.register(previewRoutes);
 await app.register(feedbackRoutes);
+await app.register(protectiveKitRoutes);
 await app.register(confirmationRoutes);
 await app.register(adminRoutes, { adminOrigin: env.ADMIN_ORIGIN, ownerAlertEmail: env.OWNER_ALERT_EMAIL, secureCookies: env.NODE_ENV === "production" });
 await app.register(checkoutRoutes, { appOrigin: env.APP_ORIGIN, allowTestModeCookie: env.ALLOW_TEST_MODE_COOKIE });

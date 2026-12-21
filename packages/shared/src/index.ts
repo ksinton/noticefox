@@ -11,3 +11,4 @@ export * from "./stopCollector.js";
 export * from "./presuit.js";
 export * from "./admin.js";
 export * from "./stopPersonal.js";
+export * from "./protectiveKit.js";

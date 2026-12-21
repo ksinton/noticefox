@@ -60,3 +60,16 @@ describe("contentScreen", () => {
     expect(r.reason).toMatch(/labels/);
   });
 });
+
+describe("stop_collector_v1 without an account number (phone-only contact)", () => {
+  const { accountRef: _omit, ...noRef } = base;
+  it("is accepted by the schema", () => {
+    expect(stopCollectorRequestSchema.safeParse(noRef).success).toBe(true);
+  });
+  it("covers any debt they are collecting instead of a numbered account", () => {
+    const html = renderStopCollectorHtml(noRef, { reviewed: true }, { todayISO: "2026-12-21" });
+    expect(html).not.toMatch(/Account reference/);
+    expect(html).toMatch(/any debt you have contacted me about/);
+    expect(html).toMatch(/about any such debt/);
+  });
+});

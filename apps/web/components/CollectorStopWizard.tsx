@@ -43,13 +43,13 @@ export default function CollectorStopWizard() {
   const back = () => history.back();
 
   function buildFacts(): StopCollectorRequest | null {
-    if (!w.ownAccount || !partyComplete(w.collector) || !partyComplete(w.consumer) || !w.accountRef.trim()) return null;
+    if (!w.ownAccount || !partyComplete(w.collector) || !partyComplete(w.consumer)) return null;
     return {
       noticeTypeSlug: "stop_contact_collector",
       stateCode: w.consumer.stateCode,
       collector: toParty(w.collector),
       consumer: toParty(w.consumer),
-      accountRef: w.accountRef.trim(),
+      accountRef: w.accountRef.trim() || undefined,
       ...(w.originalCreditor.trim() ? { originalCreditor: w.originalCreditor.trim() } : {}),
       ownAccount: true,
     };
@@ -94,7 +94,7 @@ export default function CollectorStopWizard() {
   const stepValid: Record<string, boolean> = {
     about: w.ownAccount,
     collector: partyComplete(w.collector),
-    account: w.accountRef.trim().length > 0,
+    account: true,
     you: partyComplete(w.consumer),
   };
   const questionIdx = SC_QUESTION_STEPS.indexOf(step as (typeof SC_QUESTION_STEPS)[number]);
@@ -218,16 +218,18 @@ function StepAccount({ next, back }: { next: () => void; back: () => void }) {
   return (
     <div>
       <h2 className="text-xl font-bold">Which account is this about?</h2>
-      <p className="mt-1 text-sm text-slate-500">Copy the account or reference number from their letter or message, so they can match it.</p>
+      <p className="mt-1 text-sm text-slate-500">Copy the account or reference number from their letter or message, so they can match it.
+        If they have only called you, ask the caller for it. No number? Leave it blank: the letter will cover any debt they are
+        trying to collect from you.</p>
       <div className="mt-5 space-y-3">
-        <input placeholder="Account or reference number" required maxLength={60} value={w.accountRef}
+        <input placeholder="Account or reference number (optional)" maxLength={60} value={w.accountRef}
           onChange={(e) => w.set({ accountRef: e.target.value })} data-testid="account-ref"
           className="w-full rounded-lg border border-slate-300 p-3" />
         <input placeholder="Original creditor, if you know it (optional)" maxLength={120} value={w.originalCreditor}
           onChange={(e) => w.set({ originalCreditor: e.target.value })}
           className="w-full rounded-lg border border-slate-300 p-3" />
       </div>
-      <Nav canNext={w.accountRef.trim().length > 0} onNext={next} onBack={back} />
+      <Nav canNext onNext={next} onBack={back} />
     </div>
   );
 }
@@ -241,9 +243,15 @@ function StepParty({ kind, next, back }: { kind: "collector" | "consumer"; next:
       <h2 className="text-xl font-bold">{kind === "collector" ? "The debt collector" : "Your details"}</h2>
       <p className="mt-1 text-sm text-slate-500">
         {kind === "collector"
-          ? "Use the mailing address from their most recent letter."
+          ? "Use the mailing address from their most recent letter, or the one the caller gave you."
           : "This goes on the letter so the collector can match it to your account."}
       </p>
+      {kind === "collector" && (
+        <p className="mt-2 text-sm">
+          <Link href="/stop-contact/unknown-caller/" className="text-fox underline" data-testid="unknown-caller-link">Only getting
+            calls and don’t know who they are?</Link> Here’s how to stop the calls and get their address.
+        </p>
+      )}
       <div className="mt-5 space-y-3" data-testid={`party-${kind}`}>
         <input placeholder={kind === "collector" ? "Collection agency name" : "Your full name"} required minLength={2}
           value={p.name} onChange={(e) => set({ name: e.target.value })}

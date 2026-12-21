@@ -30,8 +30,9 @@ checkbox on every order. Spec and build order: `docs/ARCHITECTURE.md` §18; chec
 `STATUS.md` §8. Done so far: the required checkbox on every order (migration 009,
 `LegalAcknowledgment.tsx`) the debt-collector stop letter (migration 010, `/stop-contact`) and the CA/MA/TX pre-suit
 notices (migration 011, `/wizard/presuit/`), and admin login + the Settings screen for the
-harassment-letter return address (migration 012), and the harassment stop-contact letter
-(migration 013, `/wizard/stop-harassment/`). Unwatermarked previews were committed in `2677245`.
+harassment-letter return address (migration 012), the harassment stop-contact letter
+(migration 013, `/wizard/stop-harassment/`), and the free protective-order kit (migration 014,
+`/protective-order-kit/`, stateless: nothing saved). Unwatermarked previews were committed in `2677245`.
 
 **Not built:** magic-link auth + customer dashboard · admin console beyond login and Settings · MCP endpoint · SMS bot · evidence packs + R2 storage · Lob/Stripe webhook
 handling beyond `checkout.session.completed` · credit packs at checkout · txlog replay
@@ -148,7 +149,7 @@ The reasoning is in `../noticefox-research/CLAUDE.md`. Do not loosen any of thes
 | `stop_personal_certified` | $19.99 | harassment stop-contact letter, mailed from Notice Fox's address |
 
 
-Planned (ARCHITECTURE.md §18, not seeded yet): `protective_order_kit` $0 (no donation ask).
+The free protective-order kit has no product row: nothing is sold or stored (ARCHITECTURE.md §18.5).
 
 ## Mock rails and testing
 

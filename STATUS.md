@@ -184,8 +184,17 @@ Kim approved one combined launch. Build order follows §18.9; nothing below is b
       `StopPersonalWizard` at `/wizard/stop-harassment/`, Vitest `stopPersonal.test.ts`, Cypress
       `stop-personal.cy.ts`, TESTING.md §13. Not yet: address-confidentiality-program flow
       (schema flag only), admin view of `review_queue`. Needs attorney review
-- [ ] Protective-order kit (free, no donation ask): `lu_protective_orders` table + launch-state
-      rows, `services/protectiveKit.ts`
+- [x] **Protective-order kit** (free, 2026-12-21): migration 014 (`lu_protective_order_types`,
+      `lu_protective_orders` with CA/MA/TX rows checked against court pages, `reviewed = 0`),
+      `services/protectiveKit.ts`, stateless `POST /v1/protective-kit` (PDF) and
+      `GET /v1/protective-orders`, page `/protective-order-kit/` (nothing saved, "Leave this site"
+      button), linked from the chooser, the harassment safety step and its receipt. No product row:
+      nothing is sold or stored. Vitest `protectiveKit.test.ts`, Cypress `protective-kit.cy.ts`,
+      TESTING.md §14. Not yet: more states, contact-log import (needs accounts)
+- [x] Kim's changes (2026-12-21): `/stop-contact/unknown-caller/` free page for collection calls
+      from an unknown caller (what to say, validation notice, DNC Registry doesn't cover
+      collectors); collector account number optional; benefit line on the harassment safety
+      step; pre-suit "date you dealt with the business" with examples and a CA/TX purchase note
 - [ ] Contact log (free): `contact_log_entries`, screenshots on R2. **Blocked on magic-link auth
       and the dashboard (§2).**
 - [ ] Attorney-tier page with waitlist via `/v1/feedback`
@@ -194,7 +203,7 @@ Kim approved one combined launch. Build order follows §18.9; nothing below is b
 
 ## Next up, in order
 
-1. Cease and desist letter types in §8 order: the protective-order kit next.
+1. Cease and desist letter types in §8 order: the attorney waitlist page next (contact log waits on accounts).
 2. Create the GitHub remote, push `develop`/`main`, confirm CI is green.
 3. Real Stripe/Lob/Resend test keys + Railway dev environment.
 4. Magic-link auth + customer dashboard (A1–A3, A7) + `/v1/letters` endpoints.
